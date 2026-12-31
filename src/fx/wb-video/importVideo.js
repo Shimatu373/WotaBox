@@ -1,5 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core'
-import { onMounted, onBeforeUnmount, reactive, ref, shallowReactive, shallowRef } from 'vue'
+import { onMounted, onBeforeUnmount, reactive, shallowReactive, shallowRef } from 'vue'
 import { inspectVideo, probe } from './validate.js'
 import { asCatalog, episodeNumber } from './catalog.js'
 import { readLink } from './links.js'
@@ -7,13 +7,12 @@ import { readLink } from './links.js'
 const native = Capacitor.getPlatform()==='android' && Capacitor.isPluginAvailable('WotaVideo')
   ? registerPlugin('WotaVideo') : null
 let serial = Date.now()
-const blank = () => ({text:'',open:false,busy:false,progress:null,message:'',error:'',sent:false,start:0})
+const blank = () => ({text:'',open:false,busy:false,progress:null,message:'',error:''})
 const aborted = () => new DOMException('已取消','AbortError')
 export const discard = url => { if (url?.startsWith('blob:')) URL.revokeObjectURL(url) }
 
 export function useVideoImport(replace) {
   const states = reactive({A:blank(),B:blank()})
-  const installed = ref(null)
   // Session-only: never persist private share URLs, titles, thumbnails or media.
   const recent=shallowRef([])
   const sheet=shallowRef(null)
@@ -37,11 +36,8 @@ export function useVideoImport(replace) {
   }
 
   let subscription, disposed = false
-  const support = () => native?.support().then(r=>{installed.value=r.installed}).catch(()=>{})
   onMounted(async () => {
     if (!native) return
-    support()
-    window.addEventListener('focus',support)
     try {
       subscription = await native.addListener('progress',e=>{
         const slot = e.id?.[0]
@@ -70,12 +66,11 @@ export function useVideoImport(replace) {
     if (s.open) cancel(slot)
     s.open=!s.open
     s.error=''
-    if (s.open) support()
   }
 
   function edit(slot) {
     failed[slot]=null
-    Object.assign(states[slot],{sent:false,error:'',message:'',start:0})
+    Object.assign(states[slot],{error:'',message:''})
   }
 
   function platformLabel(slot) {
@@ -83,28 +78,19 @@ export function useVideoImport(replace) {
     try { return readLink(states[slot].text).platform } catch { return '' }
   }
 
-  async function send(slot) {
-    const s=states[slot]
-    if (!native || s.busy) return
-    s.error=''
-    try {
-      const link=readLink(s.text)
-      const original=s.text
-      await native.send({url:link.url})
-      if (disposed || original!==s.text || !s.open) return
-      s.start=link.start
-      s.sent=true
-      s.message='下载完成后，选取刚保存的视频导入 '+slot+' 栏'
-    } catch (e) {
-      if(e.code==='MISSING') installed.value=false
-      s.error=e.message
-    }
+  // The Android picker works with an empty link. Only bind a file to a
+  // catalog row when the user explicitly asks to recover that episode.
+  function pickResult(slot, episode=null) {
+    if (!native || states[slot].busy) return
+    return load(slot,'pick',episode)
   }
 
   async function load(slot,mode='link',file=null) {
     const s=states[slot]
     cancel(slot)
-    const episode=mode==='episode'?file:null
+    const picking=mode==='pick'
+    const episode=mode==='episode' || picking ? file : null
+    const previousError=s.error
     failed[slot]=null
     pending[slot]=episode
     if (episode) {
@@ -118,12 +104,12 @@ export function useVideoImport(replace) {
     const job={id,controller,usesNative:!!native && mode!=='local'}
     running.set(slot,job)
     if (mode==='local') s.open=false
-    Object.assign(s,{busy:true,error:'',progress:null,message:mode==='pick'?'选择下载结果…':'正在解析…'})
-    const timer=job.usesNative && mode!=='pick' ? setTimeout(()=>{
+    Object.assign(s,{busy:true,error:'',progress:null,message:picking?'选择下载结果…':'正在解析…'})
+    const timer=job.usesNative && !picking ? setTimeout(()=>{
       if (running.get(slot)!==job) return
       cancel(slot)
       failed[slot]=episode
-      s.error='导入超时，请重试或用下载器选择较低画质'
+      s.error='导入超时，请重试或选取已下载的视频'
     }, 300000) : null
     let candidate='',name='',start=0,source=null
     try {
@@ -131,12 +117,16 @@ export function useVideoImport(replace) {
         name=file.name
         source=file
       } else {
-        const link=mode==='pick' ? null : readLink(s.text)
+        const link=picking ? null : readLink(s.text)
         if (native && link?.platform) s.message='正在解析 '+link.platform+'…'
-        start=link?.start || (mode==='pick' ? s.start : 0)
+        start=link?.start || 0
+        if (picking && s.text.trim()) {
+          // A pasted timestamp is optional. No URL is sent to the picker.
+          try { start=readLink(s.text).start } catch { /* a local file needs no URL */ }
+        }
         if (episode && episode.index===episode.book.selected) start=episode.book.start || start
         if (native) {
-          const result = mode==='pick' ? await native.pick({id}) : await native.resolve({
+          const result = picking ? await native.pick({id}) : await native.resolve({
             id,url:link.url,episode:!!episode,cid:episode?.row.cid||''
           })
           if (signal.aborted) throw aborted()
@@ -174,10 +164,10 @@ export function useVideoImport(replace) {
       current[slot]=episode
       Object.assign(s,blank())
     } catch (e) {
-      if (!signal.aborted && running.get(slot)===job && e.code!=='CANCELLED') {
+      if (!signal.aborted && running.get(slot)===job) {
         failed[slot]=episode
-        if (mode!=='local') s.open=true
-        s.error=e.message || '导入未完成，请重试'
+        if (mode!=='local' && !episode) s.open=true
+        s.error=e.code==='CANCELLED' ? previousError : e.message || '导入未完成，请重试'
       }
     } finally {
       clearTimeout(timer)
@@ -186,7 +176,7 @@ export function useVideoImport(replace) {
       if (running.get(slot)===job) {
         running.delete(slot)
         pending[slot]=null
-        Object.assign(s,{busy:false,progress:null,message:s.sent?'下载完成后选取视频导入 '+slot+' 栏':''})
+        Object.assign(s,{busy:false,progress:null,message:''})
       }
     }
   }
@@ -196,8 +186,7 @@ export function useVideoImport(replace) {
     disposed=true
     stopAll()
     subscription?.remove()
-    window.removeEventListener('focus',support)
   })
-  return {states,installed,android:!!native,toggle,edit,load,send,platformLabel,stopAll,
+  return {states,android:!!native,toggle,edit,load,pickResult,platformLabel,stopAll,
     recent,sheet,current,pending,failed,browse,choose,switchBy,closeCatalog,cancel}
 }

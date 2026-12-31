@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">WotaBox 23</string>
-    <string name="title_activity_main">WotaBox 23</string>
+    <string name="app_name">WotaBox 24</string>
+    <string name="title_activity_main">WotaBox 24</string>
     <string name="package_name">com.shimatu.wotaui1</string>
     <string name="custom_url_scheme">com.shimatu.wotaui1</string>
 </resources>

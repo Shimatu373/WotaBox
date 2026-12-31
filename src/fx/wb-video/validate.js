@@ -45,7 +45,7 @@ export function probe(url,signal) {
   if (signal.aborted) return Promise.reject(new DOMException('已取消','AbortError'))
   return new Promise((resolve,reject)=>{
     const video=document.createElement('video')
-    const timer=setTimeout(()=>finish(Error('读取视频超时，请重试或用下载器导入')),25000)
+    const timer=setTimeout(()=>finish(Error('读取视频超时，请重试或选择本地视频')),25000)
     const stop=()=>finish(new DOMException('已取消','AbortError'))
     const ready=()=>video.readyState>=2 && video.videoWidth>0 && video.videoHeight>0 &&
       Number.isFinite(video.duration) && video.duration>0

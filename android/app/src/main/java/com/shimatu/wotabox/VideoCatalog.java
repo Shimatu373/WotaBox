@@ -31,7 +31,7 @@ final class VideoCatalog {
     }
 
     JsonObject result() throws VideoSource.Problem {
-        if (items.size()==0) throw new VideoSource.Problem("没有找到可导入的视频分集，请换用单条作品链接或下载器");
+        if (items.size()==0) throw new VideoSource.Problem("没有找到可导入的视频分集，请换用单条作品链接或本地视频");
         JsonObject data=new JsonObject();
         data.addProperty("title",title);
         data.addProperty("kind",kind);
@@ -187,7 +187,7 @@ final class VideoCatalog {
         }
         JsonElement scope=get(root,"contents");
         JsonElement playlist=findList(scope,0,new int[]{5000});
-        if (playlist==null || !playlist.isJsonObject()) throw new VideoSource.Problem("未能读取公开播放列表，请用单条视频链接或下载器");
+        if (playlist==null || !playlist.isJsonObject()) throw new VideoSource.Problem("未能读取公开播放列表，请用单条视频链接或本地视频");
         VideoCatalog cat=new VideoCatalog("playlist",first(str(root,"metadata.playlistMetadataRenderer.title"),
             text(get(root,"header.playlistHeaderRenderer.title")),"YouTube 播放列表"));
         String vid=query(original,"v");

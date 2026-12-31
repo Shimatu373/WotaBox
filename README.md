@@ -1,12 +1,26 @@
-# WotaBox FX v23
+# WotaBox FX v24
 
 WotaBox 是给 WOTA 艺打师用的练习工具箱。可以用节拍器练习、对照两段视频拆动作，也可以从技库选技，在舞台时间轴上编排多人动作和步伐。
 
 [视频对比](#视频对比)　|　[合集选集](#合集选集)　|　[离线技图鉴](#离线技图鉴)　|　[内音测速](#用后台音乐测试-bpm)　|　[本地运行](#本地运行)　|　[构建安卓应用](#android-调试版)
 
-**版本说明**　[Mitsubanya 的 `fx-v16` 分支](https://github.com/Mitsubanya/WotaBox/tree/fx-v16) 包含 FX v23 源码。此前的 v19 已通过 [PR #1](https://github.com/Shimatu373/WotaBox/pull/1) 合入上游。[原版说明](https://github.com/Shimatu373/WotaBox/blob/ff7a943948f49d1614a191432fbc320e07504851/README.md) 里的在线站点和安装包由上游维护。
+**版本说明**　[本仓库的 `fx-v16` 分支](https://github.com/Mitsubanya/WotaBox/tree/fx-v16) 提供 FX v24 源码。此前的 v19 已通过 [PR #1](https://github.com/Shimatu373/WotaBox/pull/1) 合入上游。[原版说明](https://github.com/Shimatu373/WotaBox/blob/ff7a943948f49d1614a191432fbc320e07504851/README.md) 里的在线站点和安装包由上游维护。
 
-## 从 v19 到 v23
+## v24 视频导入
+
+安卓版已移除「下载器解析」和第三方应用跳转。**「选取下载结果」现在由 WotaBox 独立提供**，无需安装其他应用。
+
+打开「练习 → 视频对比」，在 A 或 B 栏点「链接」。
+
+| 手头的素材 | 操作 |
+| --- | --- |
+| 公开视频或合集链接 | 粘贴链接或分享文字，点「解析导入」。遇到合集，先[选集](#合集选集)再导入。 |
+| 手机里已下载的视频 | 直接点「选取下载结果」，在系统文件选择器里选视频。链接栏可以留空。 |
+| 合集中某一集导入失败 | 点报错旁的「选取下载结果」，手动选取对应视频。校验通过后保留该栏的集号和上下集导航。 |
+
+取消选择或文件校验失败时，原视频和对齐位置都会保留。
+
+## 从 v19 到 v24
 
 | 功能 | 变化 |
 | --- | --- |
@@ -30,9 +44,9 @@ WotaBox 是给 WOTA 艺打师用的练习工具箱。可以用节拍器练习、
 带有 `?t=75` 或 `#t=1m15s` 的链接会从指定位置开始。播放时以 A 栏为基准，缓冲和定位期间暂停校正。持续大幅失步时才重新定位 B 栏。网页版跨域直链保留浏览器原生音频输出。
 
 - 安卓版点「解析导入」先在应用内读取公开视频。除 B 站 BV 号、分 P 和短链接外，可尝试抖音、快手、小红书、微博、TikTok、YouTube、Instagram、X、Facebook 和 Vimeo 作品链接。其他网页可通过公开的视频标签、Open Graph 或 VideoObject 提供视频地址。能否导入取决于页面是否给出可直接播放的单文件地址。
-- 解析过程不执行远端脚本，不使用登录凭据。登录限制、分离的音视频、直播、加密流或站点页面变动都可能导致失败。此时可以用「本地」，也可安装[链接解析下载器安卓版](https://github.com/MoyerZhang-Claude/link-downloader/releases/latest)，点「下载器解析」将链接分享给它。下载后返回原栏点「选取下载结果」。
-- 链接和下载器结果每次最多导入 300 MB。安卓先检查文件头、视频轨道和连续样本，所有入口还会试读画面并跳到片中验证。音频、图片、网页和无法解码的视频会被拒绝，原视频和对齐位置保留。推荐 H.264 MP4。网页端只支持可直接播放的 HTTPS 视频直链及本地文件。
-- 切换栏目会取消尚未完成的导入。WotaBox 仅在本次对比中保留视频，独立下载器保存的原文件由用户管理。
+- 解析过程不执行远端脚本，不使用登录凭据。登录限制、分离的音视频、直播、加密流或站点页面变动都可能导致失败。此时可以用「本地」或「选取下载结果」导入设备中的视频。
+- 安卓端通过链接或「选取下载结果」每次最多导入 300 MB。安卓先检查文件头、视频轨道和连续样本，所有入口还会试读画面并跳到片中验证。音频、图片、网页和无法解码的视频会被拒绝，原视频和对齐位置保留。推荐 H.264 MP4。网页端只支持可直接播放的 HTTPS 视频直链及本地文件。
+- 切换栏目会取消尚未完成的导入。WotaBox 仅在本次对比中保留视频，不会删除设备上的原文件。
 
 ### 合集选集
 
@@ -41,7 +55,7 @@ WotaBox 是给 WOTA 艺打师用的练习工具箱。可以用节拍器练习、
 3. 点一行右侧的橙色 A 或蓝色 B 分配分集。两栏可以用同一集，也可以各选一集。点「完成」返回，视频下方可打开选集或切换相邻分集。切换前会校验视频，取消或失败时保留原片及进度。
 4. 「最近合集」在本次使用中保留最近四个目录，关闭应用后不保存。平台地址过期时请重新粘贴合集链接。
 
-支持读取 B 站多 P、视频内的合集、个人空间合集和系列，以及 YouTube 播放列表首批公开条目。也可读取包含标准 ItemList 视频数据的公开页面，及部分 Instagram 和 X 混合媒体帖。已知的图片、纯音频及不可用条目会跳过，纯图文无法导入。每个目录最多显示 500 个视频。遇到后续分页无法读取时会提示目录不完整，可粘贴分集链接或使用独立下载器。
+支持读取 B 站多 P、视频内的合集、个人空间合集和系列，以及 YouTube 播放列表首批公开条目。也可读取包含标准 ItemList 视频数据的公开页面，及部分 Instagram 和 X 混合媒体帖。已知的图片、纯音频及不可用条目会跳过，纯图文无法导入。每个目录最多显示 500 个视频。遇到后续分页无法读取时会提示目录不完整，可粘贴分集链接或选取已保存的分集。
 
 ## 离线技图鉴
 
@@ -86,7 +100,7 @@ npm run preview
 python -m pip install playwright
 python -m playwright install chromium
 python tests/fx/ui-check.py dist
-# 视频测试用 FFmpeg 生成本地无声样片和纯音频样本。跨应用调用使用模拟接口。
+# 视频测试用 FFmpeg 生成本地无声样片和纯音频样本。安卓文件选择和在线导入使用模拟接口。
 python tests/fx/video-links-check.py dist
 python tests/fx/video-mix-check.py dist
 python tests/fx/navigation-bench.py dist
@@ -98,7 +112,7 @@ python tests/fx/rotation-check.py dist
 
 双视频测试需要 ffmpeg，使用合成测试音检查混音、时间差与暂停。切页基准统计点击至同步布局结束的耗时，不能代替真机帧率测试。
 
-Android 的 `VideoCatalogTest`、`VideoPagesTest` 和 `VideoSourceTest` 使用离线模拟页面及文件样本，不访问真实作品。平台的实际可用性和下载器跳转要在设备上另行确认。
+Android 的 `VideoCatalogTest`、`VideoPagesTest` 和 `VideoSourceTest` 使用离线模拟页面及文件样本，不访问真实作品。平台的实际可用性和系统文件选择器要在设备上另行确认。
 
 ## Android 调试版
 
@@ -113,7 +127,7 @@ cd android
 
 Windows 下最后一步使用 `.\gradlew.bat testDebugUnitTest assembleDebug`。调试包输出到 `android/app/build/outputs/apk/debug/app-debug.apk`。
 
-调试版使用 `com.shimatu.wotaui1.debug`，可与 FX 正式版独立安装，数据互相隔离。正式构建沿用 FX v16 的应用 ID `com.shimatu.wotaui1`。本版版本号为 `0.11.0-fx.23`，版本代码为 `39`。覆盖安装还需使用相同签名。仓库不包含签名密钥。
+调试版使用 `com.shimatu.wotaui1.debug`，可与 FX 正式版独立安装，数据互相隔离。正式构建沿用 FX v16 的应用 ID `com.shimatu.wotaui1`。本版版本号为 `0.11.0-fx.24`，版本代码为 `40`。覆盖安装还需使用相同签名。仓库不包含签名密钥。
 
 ## 源码与致谢
 
@@ -131,5 +145,3 @@ Windows 下最后一步使用 `.\gradlew.bat testDebugUnitTest assembleDebug`。
 | [tests/fx](tests/fx) | 编排、节拍与浏览器交互测试 |
 
 感谢 Shimatu373 开发[原版 WotaBox](https://github.com/Shimatu373/WotaBox)。FX 由 Mitsubanya 基于 [0.11.0](https://github.com/Shimatu373/WotaBox/tree/ff7a943948f49d1614a191432fbc320e07504851) 继续开发。技名、译名、作成者、参考视频和要点等资料沿用上游整理的[中文 WOTA 艺 wiki](https://wotagei.huijiwiki.com/)数据。系列包含基于名称的归类，具体信息请以原词条为准。
-
-安卓端可将分享链接交给独立安装的 [MoyerZhang-Claude/link-downloader](https://github.com/MoyerZhang-Claude/link-downloader) 处理。

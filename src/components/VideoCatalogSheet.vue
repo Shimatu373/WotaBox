@@ -5,7 +5,7 @@ import { clock, episodeNumber } from '../fx/wb-video/catalog.js'
 const props=defineProps({
   book:{type:Object,required:true}, focusIndex:Number, current:Object, pending:Object, failed:Object, states:Object
 })
-const emit=defineEmits(['choose','close','cancel'])
+const emit=defineEmits(['choose','pick-result','close','cancel'])
 const dialog=ref(null)
 const scroller=ref(null)
 const search=ref('')
@@ -96,7 +96,12 @@ onBeforeUnmount(()=>{
       </div>
       <div v-if="jumpError || errors.length || book.partial" class="notices" role="status">
         <p v-if="jumpError">{{ jumpError }}</p>
-        <p v-for="slot in errors" :key="slot">{{ slot }} 栏 · {{ episodeNumber(failed[slot].row) }}　{{ states[slot].error }}</p>
+        <p v-for="slot in errors" :key="slot" class="episode-error">
+          <span>{{ slot }} 栏 {{ episodeNumber(failed[slot].row) }}　{{ states[slot].error }}</span>
+          <button type="button" class="pick-result" :data-slot="slot"
+            :aria-label="'为'+slot+'栏'+episodeNumber(failed[slot].row)+'选取下载结果'"
+            @click="emit('pick-result',slot,failed[slot])">选取下载结果</button>
+        </p>
         <span v-if="book.partial">仅显示已读取的分集，可单独粘贴其他分集链接。</span>
       </div>
       <div ref="scroller" class="episode-list">
@@ -166,6 +171,8 @@ onBeforeUnmount(()=>{
 .jump button:disabled{opacity:.55}
 .notices{padding:0 var(--inset) 6px;font-size:12px;color:#c1c6d3;overflow-y:auto;max-height:18%}
 .notices p{margin:0;color:#ffa390}
+.episode-error{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.episode-error .pick-result{flex:none;padding:0 9px;min-height:36px;border-radius:9px;color:#8ed6ff;background:#172534}
 .episode-list{min-height:0;overflow-y:auto;flex:1;overscroll-behavior:contain;padding:0 8px 8px;scroll-padding:14px;scrollbar-width:thin}
 .episode{display:flex;align-items:center;gap:8px;min-height:68px;box-sizing:border-box;padding:9px 8px;border-bottom:1px solid #202229}
 .episode.focused{background:#1b222d;border-radius:12px;box-shadow:inset 3px 0 #f6f7fa;border-color:transparent}

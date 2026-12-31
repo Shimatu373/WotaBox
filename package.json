@@ -1,7 +1,7 @@
 {
   "name": "wotabox",
   "private": true,
-  "version": "0.11.0-fx.23",
+  "version": "0.11.0-fx.24",
   "type": "module",
   "scripts": {
     "dev": "vite",

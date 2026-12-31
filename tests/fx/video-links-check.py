@@ -18,11 +18,10 @@ class Handler(SimpleHTTPRequestHandler):
 mock = """
 window.androidBridge={}
 window.calls=[]
-window.installed=false
 window.Capacitor={
   convertFileSrc:path => path,
   PluginHeaders:[{name:'WotaVideo',methods:[
-    ...['resolve','pick','send','cancel','support','release'].map(name=>({name,rtype:'promise'})),
+    ...['resolve','pick','cancel','release'].map(name=>({name,rtype:'promise'})),
     {name:'addListener',rtype:'callback'},{name:'removeListener',rtype:'callback'}
   ]}],
   nativeCallback(plugin,method,data,callback){
@@ -31,8 +30,7 @@ window.Capacitor={
   },
   async nativePromise(plugin,method,data) {
     calls.push({method,...data})
-    if(method==='support')return {installed}
-    if(method==='send' && !installed)throw Object.assign(Error('请安装下载器'),{code:'MISSING'})
+    if(method==='pick' && window.cancelPick) throw Object.assign(Error('已取消'),{code:'CANCELLED'})
     if(method==='resolve' || method==='pick'){
       if(data.url?.includes('BV2abcdefghJ') && !data.episode) {
         const labels=['ロザリオ 基础动作','サンダースネイク','谐谑のリリス · 原速演示','アマテラス',
@@ -116,7 +114,7 @@ def exercise(browser, origin, folder, android):
     try:
         if not android:
             open_form(b,'https://media.example.org/one.webm?t=1')
-            expect(b.locator('.link-send')).to_have_count(0)
+            expect(b.locator('.link-send,.link-return,.link-status a')).to_have_count(0)
             b.locator('.link-main').click()
             expect(b.locator('.fname')).to_have_text('media.example.org')
             wait_video(1,1)
@@ -129,7 +127,8 @@ def exercise(browser, origin, folder, android):
             print('PASS web direct URL, B-only stepping, local input')
             return
         open_form(a,'【动作】https://www.bilibili.com/video/BV1abcdefghJ?t=1 复制')
-        expect(a.locator('.link-status a')).to_be_visible()
+        expect(a.locator('.link-status a,.link-send')).to_have_count(0)
+        expect(a.locator('.link-return')).to_be_visible()
         shot('links-input')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         a.locator('.link-main').click()
@@ -167,18 +166,24 @@ def exercise(browser, origin, folder, android):
             wait_video(1,2 if 'youtu' in link else 0)
             assert page.evaluate("calls.filter(c=>c.method==='resolve').at(-1).url")==link
             assert not page.evaluate("calls.some(c=>c.method==='send')")
-        print('PASS direct platform routing without installed downloader')
+        print('PASS direct platform routing')
         before=b.locator('video').get_attribute('src')
-        open_form(b,'教学 https://youtu.be/example?t=2 复制文字')
-        expect(b.locator('.link-send')).to_contain_text('下载器解析')
-        b.locator('.link-send').click()
-        expect(b.locator('.link-error')).to_contain_text('安装')
-        page.evaluate("installed=true; window.dispatchEvent(new Event('focus'))")
-        expect(b.locator('.link-status a')).to_have_count(0)
-        b.locator('.link-send').click()
-        assert page.evaluate("calls.filter(c=>c.method==='send').at(-1).url")=='https://youtu.be/example?t=2'
-        expect(b.locator('.link-return')).to_be_visible()
-        shot('links-return')
+        count=page.evaluate("calls.filter(c=>c.method==='resolve').length")
+        open_form(b,'')
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        expect(b.locator('.link-main')).to_be_disabled()
+        expect(b.locator('.link-return')).to_be_enabled()
+        expect(b.locator('.link-send,.link-status a')).to_have_count(0)
+        expect(b.locator('.link-buttons button')).to_have_count(2)
+        assert not page.evaluate("calls.some(c=>['support','send'].includes(c.method))")
+        assert b.locator('.link-return').evaluate('el=>el.scrollWidth<=el.clientWidth')
+        shot('links-independent')
+        page.evaluate("window.cancelPick=true")
+        b.locator('.link-return').click()
+        expect(b.locator('.link-error')).to_have_count(0)
+        assert b.locator('video').get_attribute('src')==before
+        wait_video(1,2)
+        page.evaluate("window.cancelPick=false")
         page.evaluate('window.badPick=true')
         b.locator('.link-return').click()
         expect(b.locator('.link-error')).to_contain_text('视频')
@@ -186,7 +191,15 @@ def exercise(browser, origin, folder, android):
         page.evaluate('window.badPick=false')
         b.locator('.link-return').click()
         expect(b.locator('.fname')).to_have_text('分解教学.webm')
+        wait_video(1,0)
+        open_form(b,'教学 https://youtu.be/example?t=2 复制文字')
+        b.locator('.link-return').click()
+        expect(b.locator('.link-form')).to_have_count(0)
         wait_video(1,2)
+        assert page.evaluate("calls.filter(c=>c.method==='resolve').length")==count
+        assert page.evaluate("calls.filter(c=>c.method==='pick').length") == 4
+        assert page.evaluate("calls.every(c=>c.method!=='pick'||!('url' in c))")
+        print('PASS standalone downloads, no URL or external app required, cancel, invalid file and optional timestamp')
         wait_video(0,1)
         panel.locator('[title=前进一帧]').click()
         wait_video(0,1+1/30)
@@ -206,7 +219,7 @@ def exercise(browser, origin, folder, android):
         page.evaluate('finish()')
         assert a.locator('video').get_attribute('src')==old
         assert not errors,errors
-        print('PASS simulated Android import, errors, cancel, sharing, picker, offsets, frame sync, mirror and navigation')
+        print('PASS simulated Android import, errors, cancel, picker, offsets, frame sync, mirror and navigation')
         page.locator('[data-nav=practice]').first.click()
         page.locator('.wb-tabs [data-go=video]').click()
         open_form(a,'分集教学 https://www.bilibili.com/video/BV2abcdefghJ?p=3&t=1.5')
@@ -248,6 +261,31 @@ def exercise(browser, origin, folder, android):
         expect(sheet.locator('.notices')).to_contain_text('视频')
         assert a.locator('video').get_attribute('src')==last
         wait_video(0,1.5)
+        # Recover an unavailable episode without replacing the other slot or losing the catalog.
+        recover=sheet.locator('.pick-result[data-slot="A"]')
+        expect(recover).to_be_visible()
+        assert sheet.evaluate('e=>e.scrollWidth<=e.clientWidth')
+        shot('episode-recovery')
+        page.evaluate('window.cancelPick=true')
+        recover.click()
+        expect(recover).to_be_visible()
+        expect(assign(3,'A')).to_have_attribute('aria-pressed','true')
+        page.evaluate('window.cancelPick=false;window.badPick=true')
+        recover.click()
+        expect(recover).to_be_visible()
+        assert a.locator('video').get_attribute('src')==last
+        wait_video(0,1.5)
+        page.evaluate('window.badPick=false')
+        recover.click()
+        expect(assign(4,'A')).to_have_attribute('aria-pressed','true')
+        expect(assign(7,'B')).to_have_attribute('aria-pressed','true')
+        expect(recover).to_have_count(0)
+        wait_video(0,0)
+        assign(3,'A').click()
+        expect(assign(3,'A')).to_have_attribute('aria-pressed','true')
+        wait_video(0,1.5)
+        last=a.locator('video').get_attribute('src')
+        print('PASS manual episode recovery, cancel, invalid file, slot retention and source alignment')
         assign(5,'A').click()
         sheet.locator('.status[data-slot="A"] button').click()
         page.evaluate('finish()')

@@ -100,7 +100,7 @@ final class VideoPages {
         if (result.nonVideo) throw new VideoSource.Problem("这是图片或图文作品，没有可导入的视频");
         if (result.wrongPost && result.sources.isEmpty())
             throw new VideoSource.Problem("页面中没有与分享链接匹配的视频，请粘贴单条作品链接");
-        if (result.sources.isEmpty()) throw new VideoSource.Problem("未找到公开的单文件视频，可换用下载器或本地视频");
+        if (result.sources.isEmpty()) throw new VideoSource.Problem("未找到公开的单文件视频，可选择本地视频");
         return result;
     }
 

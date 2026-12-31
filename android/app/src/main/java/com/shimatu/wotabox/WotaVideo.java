@@ -24,10 +24,9 @@ import java.util.concurrent.*;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Public links and explicit Android sharing. No account data, broad storage permission or remote resolver. */
+/** Public links and user-selected videos from Android documents. No account data, broad storage permission or remote resolver. */
 @CapacitorPlugin(name = "WotaVideo")
 public class WotaVideo extends Plugin {
-    private static final String DOWNLOADER = "com.videodl.app";
     private final ExecutorService workers = Executors.newFixedThreadPool(2);
     private final ConcurrentMap<String,VideoSource> jobs = new ConcurrentHashMap<>();
     private final ConcurrentMap<String,File> ready = new ConcurrentHashMap<>();
@@ -43,37 +42,12 @@ public class WotaVideo extends Plugin {
         }
     }
 
-    private Intent share(String url) {
-        return new Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(DOWNLOADER)
-                .putExtra(Intent.EXTRA_TEXT, url);
-    }
-
-    @PluginMethod public void support(PluginCall call) {
-        JSObject result = new JSObject();
-        result.put("installed", share("").resolveActivity(getContext().getPackageManager()) != null);
-        call.resolve(result);
-    }
-
-    @PluginMethod public void send(PluginCall call) {
-        try {
-            String url = VideoSource.checked(call.getString("url")).toASCIIString();
-            getBridge().executeOnMainThread(() -> {
-                try {
-                    getActivity().startActivity(share(url));
-                    call.resolve();
-                } catch (RuntimeException ex) {
-                    call.reject("未能打开链接解析下载器，请确认已安装并启用", "MISSING");
-                }
-            });
-        } catch (VideoSource.Problem e) { call.reject(e.getMessage()); }
-    }
-
     @PluginMethod public void pick(PluginCall call) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("video/*")
             .addCategory(Intent.CATEGORY_OPENABLE);
         if (Build.VERSION.SDK_INT >= 26) {
             intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri(
-                "com.android.externalstorage.documents","primary:Download/链接解析下载器"));
+                "com.android.externalstorage.documents","primary:Download"));
         }
         if (intent.resolveActivity(getContext().getPackageManager()) == null) {
             call.reject("请用「本地」选取下载好的视频");
@@ -151,9 +125,9 @@ public class WotaVideo extends Plugin {
                 data.put("bytes",target.length());
                 call.resolve(data);
             } catch (VideoSource.Problem e) { call.reject(e.getMessage()); }
-            catch (SocketTimeoutException e) { call.reject("连接超时，请检查网络或换用下载器"); }
+            catch (SocketTimeoutException e) { call.reject("连接超时，请检查网络或选取已下载的视频"); }
             catch (Exception e) {
-                call.reject(picked==null ? "视频读取失败，请检查网络、可用空间或换用下载器" : "文件读取失败，请用「本地」重新选择");
+                call.reject(picked==null ? "视频读取失败，请检查网络和可用空间，或选择本地视频" : "文件读取失败，请用「本地」重新选择");
             } finally {
                 if (tmp!=null) tmp.delete();
                 jobs.remove(id,job);
@@ -266,7 +240,7 @@ public class WotaVideo extends Plugin {
     }
 
     private String[] fetchCandidates(VideoSource job, File file, URI page, VideoPages sources) throws Exception {
-        IOException last = new VideoSource.Problem("未能读取该视频，可换用下载器解析");
+        IOException last = new VideoSource.Problem("未能读取该视频，请换个链接或选择本地视频");
         int attempts=0;
         for (URI media : sources.urls()) {
             job.check();
@@ -295,7 +269,7 @@ public class WotaVideo extends Plugin {
             JSONObject response = new JSONObject(job.page(in));
             JSONObject data = response.optJSONObject("data");
             if (response.optInt("code",-1)!=0 || data==null) {
-                throw new VideoSource.Problem("B 站暂未提供公开播放信息，可改用下载器");
+                throw new VideoSource.Problem("B 站暂未提供公开播放信息，可选择本地视频");
             }
             return data;
         });
@@ -330,7 +304,7 @@ public class WotaVideo extends Plugin {
         JSONObject player = biliData(job,"player/playurl?"+id+"&cid="+cid+"&fnval=1&fnver=0&qn=64&platform=html5");
         JSONArray files = player.optJSONArray("durl");
         if (files==null || files.length()!=1 || player.optBoolean("is_preview")) {
-            throw new VideoSource.Problem("没有可直接导入的单文件 MP4，请使用下载器选择视频");
+            throw new VideoSource.Problem("没有可直接导入的单文件 MP4，请选择本地视频");
         }
         String media = files.getJSONObject(0).getString("url").replaceFirst("^http://","https://");
         return job.get(VideoSource.checked(media),true,(actual,mime,length,in) -> {

@@ -96,7 +96,7 @@ final class VideoSource {
             } catch (IllegalArgumentException | Problem ignored) { }
         }
         if (fallback != null) return fallback;
-        throw new Problem("网页没有提供可直接播放的视频，可改用链接解析下载器");
+        throw new Problem("网页没有提供可直接播放的视频，可选择本地视频");
     }
 
     void cancel() {
@@ -140,8 +140,8 @@ final class VideoSource {
                 conn.setUseCaches(false);
                 conn.setRequestProperty("Accept-Encoding", "identity");
                 conn.setRequestProperty("User-Agent", VideoPages.desktop(url)
-                    ? "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36 WotaBox/23"
-                    : "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36 WotaBox/23");
+                    ? "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36 WotaBox/24"
+                    : "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36 WotaBox/24");
                 if (referer!=null) conn.setRequestProperty("Referer",referer);
                 check();
                 int status = conn.getResponseCode();
@@ -151,7 +151,7 @@ final class VideoSource {
                     url = url.resolve(next);
                     continue;
                 }
-                if (status != 200) throw new Problem("视频来源返回 " + status + "，请检查链接或使用下载器");
+                if (status != 200) throw new Problem("视频来源返回 " + status + "，请检查链接或选择本地视频");
                 String mime = conn.getContentType();
                 mime = mime == null ? "" : mime.split(";",2)[0].trim().toLowerCase(Locale.ROOT);
                 try (InputStream stream = new BufferedInputStream(conn.getInputStream())) {

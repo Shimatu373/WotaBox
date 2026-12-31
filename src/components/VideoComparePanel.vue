@@ -52,7 +52,7 @@ const samples = { A: [], B: [] }
 
 const primary = computed(() => A.value.url ? 'A' : 'B')
 const stage = ref(null)
-const {states: imports, installed, android, toggle, edit, load, send, platformLabel, stopAll,
+const {states: imports, android, toggle, edit, load, pickResult, platformLabel, stopAll,
   recent,sheet,current,pending,failed,browse,choose,switchBy,closeCatalog,cancel} = useVideoImport(replaceVideo)
 const dur = computed(() => Math.max(A.value.duration || 0, B.value.duration || 0))
 const bothLoaded = computed(() => Boolean(A.value.url && B.value.url))
@@ -347,7 +347,7 @@ onBeforeUnmount(() => {
     </div>
     <VideoCatalogSheet v-if="sheet" :key="sheet.book.source" :book="sheet.book" :focus-index="sheet.index"
       :current="current" :pending="pending" :failed="failed" :states="imports"
-      @choose="choose" @close="closeCatalog" @cancel="cancel" />
+      @choose="choose" @pick-result="pickResult" @close="closeCatalog" @cancel="cancel" />
     <div class="stage" ref="stage">
       <section v-for="slot in ['A', 'B']" :key="slot" class="slot">
         <div class="slot-head">
@@ -435,8 +435,12 @@ onBeforeUnmount(() => {
             @input="edit(slot)" @keydown.esc="toggle(slot)" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="8192">
           <div v-if="!imports[slot].busy" class="link-buttons">
             <button type="submit" class="link-main" :disabled="!imports[slot].text.trim()">解析导入</button>
-            <button v-if="android" type="button" class="link-send"
-              :disabled="!imports[slot].text.trim()" @click="send(slot)">下载器解析 ↗</button>
+            <button v-if="android" type="button" class="link-return" @click="pickResult(slot)">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+                <path d="M3 19V5h7l2 3h9v11z"/><path d="M12 10v6m-2.5-2.5L12 16l2.5-2.5"/>
+              </svg>选取下载结果
+            </button>
           </div>
           <progress v-else-if="imports[slot].progress!=null" :value="imports[slot].progress" max="1"/>
           <progress v-else />
@@ -446,10 +450,6 @@ onBeforeUnmount(() => {
             <p v-else-if="!imports[slot].error && !imports[slot].busy">
               {{ android ? '支持公开视频和合集，读取目录后可分别选入 A、B 栏。' : '网页端支持浏览器可播放的直链，平台分享链接请用安卓版。' }}
             </p>
-            <button v-if="android && imports[slot].sent && !imports[slot].busy" type="button"
-              class="link-return" @click="load(slot,'pick')">选取下载结果</button>
-            <a v-if="android && installed === false" href="https://github.com/MoyerZhang-Claude/link-downloader/releases/latest"
-              target="_blank" rel="noopener noreferrer">安装「链接解析下载器」↗</a>
           </div>
         </form>
         <div class="slot-meta">
