@@ -1,13 +1,13 @@
 {
   "name": "wotabox",
   "private": true,
-  "version": "0.11.0-fx.19",
+  "version": "0.11.0-fx.24",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test:fx": "node tests/fx/timeline-checks.mjs && node tests/fx/tempo-checks.mjs && node tests/fx/wiki-offline.mjs",
+    "test:fx": "node tests/fx/timeline-checks.mjs && node tests/fx/tempo-checks.mjs && node tests/fx/wiki-offline.mjs && node tests/fx/video-links.mjs && node tests/fx/video-mix.mjs",
     "test": "node scripts/check-usage.mjs && node scripts/test-data.mjs && node scripts/test-choreo.mjs && node scripts/test-choreo-migrate.mjs && node scripts/test-stage.mjs && node scripts/test-help.mjs"
   },
   "dependencies": {

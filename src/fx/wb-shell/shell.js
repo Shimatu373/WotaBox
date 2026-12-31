@@ -1,17 +1,18 @@
+import {wbPulse} from '../wb-pulse/pulse.js';
 import {wbMotion} from './motion.js';
 import {wbDrum} from './kick.js';
-/* WotaBox FX 19. Navigation and live home controls share the mounted player,
+/* WotaBox FX 24. Navigation and live home controls share the mounted player,
    metronome, catalog and editors. Nothing is reloaded when switching tabs. */
 export function startWotaShell(api,links){
  const {watch,metro:m,player:p,editor,scan}=api;
- const $=s=>document.querySelector(s), panel=id=>$(`#app [data-wb="${id}"]`);
+ const $=s=>document.querySelector(s);
  const read=(k,alt)=>{try{return JSON.parse(localStorage.getItem(k))??alt}catch{return alt}};
  const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
  const ids={
   home:['首页','home'],metronome:['节拍器','practice','速度 节奏 节拍器 预备拍 重音'],
   player:['音乐播放','practice','音乐播放器 导入音频 变速 AB 循环 切片'],
   bpm:['BPM 测试','practice','测速 自动测试 手动测试 手机内音 后台音乐 听歌 跟拍 测拍'],
-  video:['视频对比','practice','视频对比器 镜像 教学'],
+  video:['视频对比','practice','视频对比器 链接解析 合集 选集 下载结果 镜像 教学'],
   waza:['技图鉴','library','动作 图鉴 资料 招式'],favorites:['收藏夹','library','收藏 已习得'],
   pool:['个人技池','library','掌握 已上手'],director:['编排','arrange','高级编排 舞台 时间轴 草稿 步伐 打师 事件 站位'],
   backup:['数据备份','more','导入 导出 恢复'],
@@ -96,6 +97,14 @@ export function startWotaShell(api,links){
  foot.innerHTML=`<div class="wb-now" hidden><button data-go="player">${icon('player',20)}<span></span><small></small></button>${ib('music','play','播放音乐')}${ib('hideMusic','close','收起播放条')}<i></i></div>
  <nav aria-label="主导航">${Object.entries(navs).map(([k,n])=>`<button data-nav="${k}"><span>${icon(k,22)}</span>${n}</button>`).join('')}</nav>`;
  host.prepend(head);host.append(foot);
+ const panels=new Map([...host.children].filter(el=>el.dataset.wb).map(el=>[el.dataset.wb,el]));
+ const panel=id=>panels.get(id==='pool'?'favorites':id);
+ const tabs=head.querySelector('.wb-tabs'), prefs=head.querySelector('.wb-pref');
+ const nav=[...foot.querySelectorAll('nav button')];
+ const now=foot.querySelector('.wb-now'), song=now.querySelector('span'), transport=now.querySelector('.wb-ib');
+ const clock=now.querySelector('small'), progress=now.querySelector('i');
+ const setText=(el,value)=>{if(el.textContent!==String(value))el.textContent=value};
+ let activePanel, initialized=false;
  const sheet=document.createElement('dialog');sheet.className='wbx wb-sheet';$('#app').append(sheet);
  const motion=wbMotion(host,foot,sheet);
  const volume=document.createElement('label');
@@ -122,10 +131,11 @@ export function startWotaShell(api,links){
  let lights=read('wota:ui13:lights',true)!==false;
  let route='home',area='home',mode='',pending=[],dismissMusic=false,returnFocus, sheetType='';
  const remembered={practice:'metronome',library:'waza',more:'options'};
- const v=id=>$('#wb-'+id);
+ const labels=new Map([...head.querySelectorAll('[id^=wb-]')].map(el=>[el.id.slice(3),el]));
+ const v=id=>labels.get(id);
  const buttons=(keys,cls='')=>keys.map(k=>`<button class="${cls}" data-go="${k}"><span>${icon(k,25)}</span>${ids[k][0]}</button>`).join('');
  function showPins(){$('.wb-favs').innerHTML=buttons(pins)}
- function record(k){if(!valid(k))return;recent=[k,...recent.filter(id=>id!==k)].slice(0,8);write('wota:ui13:recent',recent)}
+ function record(k){if(!valid(k)||recent[0]===k)return;recent=[k,...recent.filter(id=>id!==k)].slice(0,8);write('wota:ui13:recent',recent)}
  const number=v('number'),segments=[...document.querySelectorAll('#wb-meter i')];
  for(const [name,fn] of Object.entries({focus:editor.focus,input:editor.input,compositionend:editor.input,blur:editor.finish,keydown:editor.key}))number.addEventListener(name,fn);
  function digits(){
@@ -138,10 +148,16 @@ export function startWotaShell(api,links){
    v('risk').hidden=!msg;v('risk').textContent=msg
  }
  function live(){
-   const run=m.running.value,i=m.beat.value,beat=run&&i>=0?i%32:-1;
-   v('tempo-label').textContent=run?i<0?'预备 '+(-i)+' 拍':'节拍器运行中':'练习速度';
-   v('count').textContent=beat<0?(m.count.value?'预备 '+m.count.value+' 拍':'无预备拍'):'第 '+(1+Math.floor(beat/8))+' 个八拍';
-   v('cycle').textContent=beat<0?'4 × 8 拍':(beat%8+1)+' / 8 拍';
+   const run=m.running.value;
+   const stop=v('pulse-stop');
+   const show=run&&area!=='home'&&route!=='metronome';
+   if(stop.hidden===show)stop.hidden=!show;
+   if(show)setText(stop.querySelector('span'),m.bpm.value);
+   if(area!=='home')return;
+   const i=m.beat.value,beat=run&&i>=0?i%32:-1;
+   setText(v('tempo-label'),run?i<0?'预备 '+(-i)+' 拍':'节拍器运行中':'练习速度');
+   setText(v('count'),beat<0?(m.count.value?'预备 '+m.count.value+' 拍':'无预备拍'):'第 '+(1+Math.floor(beat/8))+' 个八拍');
+   setText(v('cycle'),beat<0?'4 × 8 拍':(beat%8+1)+' / 8 拍');
    const meter=v('meter');
    meter.classList.toggle('running',run);
    for(let j=0;j<segments.length;j++){
@@ -152,9 +168,7 @@ export function startWotaShell(api,links){
    if(go.dataset.on!==String(run)){
     go.dataset.on=run;go.setAttribute('aria-label',run?'停止节拍器':'启动节拍器');go.innerHTML=icon(run?'stop':'play',31);
    }
-   v('pulse-stop').hidden=!run||area==='home'||route==='metronome';
-   v('pulse-stop').querySelector('span').textContent=m.bpm.value;
-   v('metro-meta').textContent=m.accent.value?'重拍开启':'重拍关闭';
+   setText(v('metro-meta'),m.accent.value?'重拍开启':'重拍关闭');
  }
  function result(){
    const x=scan.result.value;
@@ -162,52 +176,79 @@ export function startWotaShell(api,links){
    v('scan-meta').classList.toggle('hot',+x>200)
  }
  function player(){
-   const box=$('.wb-now'),show=route!=='player'&&p.hasAudio.value&&!dismissMusic;
-   box.hidden=!show;host.classList.toggle('wb-mini',show);
+   const show=route!=='player'&&p.hasAudio.value&&!dismissMusic;
+   if(now.hidden===show){
+     now.hidden=!show;
+     host.classList.toggle('wb-mini',show);
+   }
    if(!show)return;
-   box.querySelector('span').textContent=p.fileName.value;
+   setText(song,p.fileName.value);
    const playing=p.isPlaying.value;
-   const t=box.querySelector('.wb-ib');
-   t.setAttribute('aria-label',playing?'暂停音乐':'播放音乐');t.innerHTML=icon(playing?'pause':'play',18);time()
+   if(transport.dataset.playing!==String(playing)){
+     transport.dataset.playing=playing;
+     transport.setAttribute('aria-label',playing?'暂停音乐':'播放音乐');
+     transport.innerHTML=icon(playing?'pause':'play',18);
+   }
+   time()
  }
  function time(){
-   if($('.wb-now').hidden)return;
-   const text=p.fmtTime(Math.floor(p.position.value));
-   const clock=$('.wb-now small');if(clock.textContent!==text)clock.textContent=text;
-   $('.wb-now i').style.transform='scaleX('+(p.position.value/(p.duration.value||1))+')'
+   if(now.hidden)return;
+   setText(clock,p.fmtTime(Math.floor(p.position.value)));
+   progress.style.transform='scaleX('+(p.position.value/(p.duration.value||1))+')'
  }
  function pref(){
-   $('.wb-pref').innerHTML=`<h2>外观与操作</h2><div class="wb-box">
+   prefs.innerHTML=`<h2>外观与操作</h2><div class="wb-box">
     <button data-do="lights" role="switch" aria-checked="${lights}">${icon('practice')}音乐背景律动<i class="wb-switch"></i></button>
     <button data-do="manage">${icon('more')}常用功能管理${icon('next',18)}</button>
     <button data-do="history">${icon('history')}最近使用${icon('next',18)}</button>
    </div><h2>工具</h2><div class="wb-box">
    <button data-go="backup">${icon('backup')}数据备份${icon('next',18)}</button>
    <button data-go="upcoming">${icon('upcoming')}开发计划${icon('next',18)}</button></div>
-   <div class="wb-ver">WOTABOX FX 19</div>`
+   <div class="wb-ver">WOTABOX FX 24</div>`
  }
  function go(k,historyMode='push'){
    if(!ids[k])return;
    if(k==='director'){visit(k);return}
+   if(initialized&&k===route){
+     if(k==='backup')api.refreshBackup();
+     if(historyMode!=='none')window.scrollTo(0,0);
+     return
+   }
    const from=area,oldRoute=route;
    if(route==='bpm'&&k!=='bpm')scan.cancelListening();
-   if(route==='video'&&k!=='video')panel('video').querySelectorAll('video').forEach(el=>el.pause());
+   if(route==='video'&&k!=='video')panel('video').dispatchEvent(new Event('wb-leave-video'));
    route=k;area=ids[k][1];if(area!=='home')remembered[area]=k;
-   host.dataset.area=area;
-   const atHome=area==='home';
-   $('.wb-home').hidden=!atHome;$('.wb-page-title').hidden=atHome;$('.wb-brand').hidden=!atHome;
-   $('.wb-bar [data-do=history]').hidden=!atHome;
-   $('.wb-bar [data-do=options]').hidden=area==='more';
-   $('.wb-bar [data-do=search]').hidden=atHome;
-   $('.wb-page-title h1').textContent=navs[area];
-   document.querySelectorAll('.wb-foot nav button').forEach(el=>el.setAttribute('aria-current',el.dataset.nav===area?'page':'false'));
-   const tabs=$('.wb-tabs');
-   tabs.hidden=atHome;
-   tabs.innerHTML=atHome?'':groups[area].map(id=>`<button data-go="${id}" aria-pressed="${k===id}">${({player:'播放器',video:'视频对比',options:'偏好设置'})[id]||ids[id][0]}</button>`).join('');
-   $('.wb-pref').hidden=k!=='options';
-   if(k==='options')pref();if(k==='backup')api.refreshBackup();
-   if(['favorites','pool'].includes(k))api.collection.value=k==='pool'?'pool':'collections';
-   document.querySelectorAll('#app .page > [data-wb]').forEach(el=>el.classList.toggle('wb-admit',el.dataset.wb===(k==='pool'?'favorites':k)&&k!=='director'));
+   if(!initialized||from!==area){
+     host.dataset.area=area;
+     const atHome=area==='home';
+     $('.wb-home').hidden=!atHome;$('.wb-page-title').hidden=atHome;$('.wb-brand').hidden=!atHome;
+     $('.wb-bar [data-do=history]').hidden=!atHome;
+     $('.wb-bar [data-do=options]').hidden=area==='more';
+     $('.wb-bar [data-do=search]').hidden=atHome;
+     $('.wb-page-title h1').textContent=navs[area];
+     for(const el of nav){
+       if(!initialized||el.dataset.nav===from||el.dataset.nav===area)
+         el.setAttribute('aria-current',el.dataset.nav===area?'page':'false')
+     }
+     tabs.hidden=atHome;
+     tabs.innerHTML=atHome?'':groups[area].map(id=>`<button data-go="${id}" aria-pressed="${k===id}">${({player:'播放器',video:'视频对比',options:'偏好设置'})[id]||ids[id][0]}</button>`).join('');
+     initialized=true
+   }else{
+     for(const tab of tabs.children){
+       if(tab.dataset.go===oldRoute||tab.dataset.go===k)
+         tab.setAttribute('aria-pressed',String(tab.dataset.go===k))
+     }
+   }
+   if(k==='options'||oldRoute==='options')prefs.hidden=k!=='options';
+   if(k==='options'&&!prefs.firstChild)pref();
+   if(k==='backup')api.refreshBackup();
+   if(k==='favorites'||k==='pool')api.collection.value=k==='pool'?'pool':'collections';
+   const next=panel(k);
+   if(next!==activePanel){
+     activePanel?.classList.remove('wb-admit');
+     next?.classList.add('wb-admit');
+     activePanel=next
+   }
    if(k==='player')dismissMusic=false;
    record(k);live();player();
    motion.change(oldRoute,k,from,area,groups[area]);
@@ -220,11 +261,11 @@ export function startWotaShell(api,links){
      }catch{}
    }
    window.scrollTo(0,0);
-   requestAnimationFrame(()=>{if(k===route&&k==='player')window.dispatchEvent(new Event('resize'))})
+   if(k==='player')requestAnimationFrame(()=>{if(k===route)window.dispatchEvent(new Event('resize'))})
  }
  function visit(k,btn){
    if(k==='director'){
-     if(route==='video')panel('video').querySelectorAll('video').forEach(el=>el.pause());
+     if(route==='video')panel('video').dispatchEvent(new Event('wb-leave-video'));
      if(route==='bpm')scan.cancelListening();
      record(k);
      api.openStage(btn?.isConnected&&!btn.closest('dialog')?btn:$('.wb-foot [data-nav=arrange]'));return
@@ -237,10 +278,23 @@ export function startWotaShell(api,links){
    const str=$('.wb-query').value.trim().normalize('NFKC').toLowerCase();
    const keys=Object.keys(ids).filter(k=>valid(k)&&ids[k].join(' ').toLowerCase().includes(str));
    const matched=str?skillIndex.filter(e=>e.txt.includes(str)):[];
-   $('.wb-results').innerHTML=(!str?'<h3>全部功能</h3>':keys.length?'<h3>功能</h3>':'')+keys.map(k=>row(k)).join('')+
-    (matched.length?`<h3>技图鉴　${matched.length}</h3>`+matched.map(({s,i})=>`<button class="wb-result" data-skill="${i}">${icon('waza',19)}<span>${esc(s.nameZh||s.nameJa)}<small>${esc([s.nameJa!==s.nameZh&&s.nameZh?s.nameJa:'',s.series].filter(Boolean).join('　'))}</small></span>${icon('next',16)}</button>`).join(''):'')+
+   const out=sheet.querySelector('.wb-results');
+   out.onscroll=null;
+   out.innerHTML=(!str?'<h3>全部功能</h3>':keys.length?'<h3>功能</h3>':'')+keys.map(k=>row(k)).join('')+
+    (matched.length?`<h3>技图鉴　${matched.length}</h3>`:'')+
     (!keys.length&&!matched.length?'<p class="wb-empty">没有匹配的功能或技</p>':'');
-   $('.wb-results').scrollTop=0
+   out.scrollTop=0;
+   let shown=0;
+   function append(){
+     const rows=matched.slice(shown,shown+60);
+     out.insertAdjacentHTML('beforeend',rows.map(({s,i})=>`<button class="wb-result" data-skill="${i}">${icon('waza',19)}<span>${esc(s.nameZh||s.nameJa)}<small>${esc([s.nameJa!==s.nameZh&&s.nameZh?s.nameJa:'',s.series].filter(Boolean).join('　'))}</small></span>${icon('next',16)}</button>`).join(''));
+     shown+=rows.length;
+     if(shown>=matched.length)out.onscroll=null
+   }
+   if(matched.length){
+     out.onscroll=()=>{if(out.scrollHeight-out.scrollTop-out.clientHeight<480)append()};
+     append()
+   }
  }
  function arrange(){
   const others=Object.keys(ids).filter(k=>valid(k)&&!pending.includes(k)&&k!=='options');
@@ -254,6 +308,7 @@ export function startWotaShell(api,links){
    if(animate&&sheet.open){motion.dismiss(()=>closeSheet());return}
    motion.cancelExit();
    if(sheet.open)sheet.close();
+   sheet.replaceChildren();
    document.documentElement.classList.remove('wb-sheet-open');
    sheetType='';returnFocus?.focus?.({preventScroll:true})
  }
@@ -297,7 +352,7 @@ export function startWotaShell(api,links){
    if(op==='hideMusic'){dismissMusic=true;player()}
    if(op==='options'||op==='home')go(op);
 
-   if(op==='lights'){lights=!lights;write('wota:ui13:lights',lights);document.body.classList.toggle('wb-still',!lights);b.setAttribute('aria-checked',String(lights))}
+   if(op==='lights'){lights=!lights;write('wota:ui13:lights',lights);document.body.classList.toggle('wb-still',!lights);wbPulse.setEnabled(lights);b.setAttribute('aria-checked',String(lights))}
    if(op==='close')closeSheet(true);
    if(op==='defaults'){pending=[...basePins];arrange()}
    if(op==='save'){pins=[...pending];write('wota:ui13:pins',pins);showPins();closeSheet(true)}
@@ -324,6 +379,6 @@ export function startWotaShell(api,links){
  watch([m.beat,m.running,m.count,m.accent,m.bpm],live);
  watch([p.fileName,p.hasAudio,p.isPlaying],()=>{if(p.isPlaying.value)dismissMusic=false;player()});
  watch(p.position,time);watch([scan.result,scan.status],result);
- document.body.classList.toggle('wb-still',!lights);
+ document.body.classList.toggle('wb-still',!lights);wbPulse.setEnabled(lights);
  host.classList.add('wb-page');showPins();digits();result();go('home','replace')
 }

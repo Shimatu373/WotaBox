@@ -1,9 +1,6 @@
 <script setup>
 /**
- * 视频对比器：本地视频的逐帧 / 慢放 / 镜像 对照工具。
- *
- * 为什么只吃本地文件：平台视频（B站/YouTube）是跨域 iframe，拿不到解码后的帧，
- * 也没法把播放位置精确到某一帧。要做到「逐帧看动作」只能用自己的 <video> 播本地文件。
+ * 视频对比器。A、B 各自保留本地文件或解析完成的视频。
  *
  * 时间轴怎么设计的：
  *   - 每个视频有**自己的位置**（pos.A / pos.B），互不干扰
@@ -11,7 +8,11 @@
  *   - 要错开两个视频（两段录影起点不同），打开「分别微调」，各拖各的滑条
  *   - 分别微调的滑条平时收起，播放时自动隐藏（那时用不上）
  */
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { discard, useVideoImport } from '../fx/wb-video/importVideo.js'
+import VideoCatalogSheet from './VideoCatalogSheet.vue'
+import { createFollower, createVideoMixer } from '../fx/wb-video/playback.js'
+import { episodeNumber } from '../fx/wb-video/catalog.js'
 import CollapsibleCard from './CollapsibleCard.vue'
 
 /** 常见帧率，探测失败时可以手动选 */
@@ -42,10 +43,17 @@ function makeSlot(label) {
 
 /** 两个 <video> 的 DOM 引用（普通对象即可，不需要响应式） */
 const elStore = { A: null, B: null }
-const rafId = ref(0)
+const mixer = createVideoMixer()
+let clock, measurement, follow
+let offset = 0
+let generation = 0
 /** 帧时间采样（用于自动探测帧率） */
 const samples = { A: [], B: [] }
 
+const primary = computed(() => A.value.url ? 'A' : 'B')
+const stage = ref(null)
+const {states: imports, android, toggle, edit, load, pickResult, platformLabel, stopAll,
+  recent,sheet,current,pending,failed,browse,choose,switchBy,closeCatalog,cancel} = useVideoImport(replaceVideo)
 const dur = computed(() => Math.max(A.value.duration || 0, B.value.duration || 0))
 const bothLoaded = computed(() => Boolean(A.value.url && B.value.url))
 /** B 比 A 晚多少（秒）。正数＝B 落后 A */
@@ -87,8 +95,10 @@ function startFpsProbe(slot) {
   if (!el || typeof el.requestVideoFrameCallback !== 'function') return
   const obj = slotRef(slot)
 
+  const token = generation
+  const source = obj.value.url
   const tick = (_, meta) => {
-    if (!el.isConnected) return
+    if (token !== generation || !el.isConnected || obj.value.url !== source) return
     const arr = samples[slot]
     const prev = arr[arr.length - 1]
     if (prev !== undefined) {
@@ -117,23 +127,53 @@ function startFpsProbe(slot) {
 }
 
 function pickFile(slot, e) {
-  const file = e.target.files && e.target.files[0]
-  if (!file) return
-  const obj = slotRef(slot)
-  if (obj.value.url) URL.revokeObjectURL(obj.value.url)
-  samples[slot] = []
-  obj.value = { ...makeSlot(slot), name: file.name, url: URL.createObjectURL(file) }
-  pos.value = { ...pos.value, [slot]: 0 }
+  const file = e.target.files?.[0]
   e.target.value = ''
+  if (file) load(slot, 'local', file)
+}
+
+function replaceVideo(slot, {name, url, duration, start}) {
+  pause()
+  const obj = slotRef(slot)
+  const previous = obj.value.url
+  samples[slot] = []
+  obj.value = { ...makeSlot(slot), name, url, duration }
+  pos.value = { ...pos.value, [slot]: start }
+  discard(previous)
+}
+
+function showCatalog(book,index) {
+  pause()
+  browse(book,index)
+}
+
+function showLink(slot) {
+  toggle(slot)
+  if (imports[slot].open) {
+    pause()
+    requestAnimationFrame(() => document.getElementById('video-link-'+slot)?.focus())
+  }
+}
+
+function leave() {
+  pause()
+  stopAll()
+}
+
+function onVideoError(slot) {
+  if (!slotRef(slot).value.url) return
+  pause()
+  const state = imports[slot]
+  state.open = true
+  state.error = '播放中断，请重新导入或换用本地 MP4 视频'
 }
 
 function onLoaded(slot) {
   const el = elOf(slot)
-  if (!el) return
+  if (!el || !slotRef(slot).value.url) return
   slotRef(slot).value.duration = el.duration || 0
   el.playbackRate = rate.value
-  startFpsProbe(slot)
-  seek(slot, pos.value[slot], { force: true })
+  if (pos.value[slot]) seek(slot, pos.value[slot], { force: true })
 }
 
 /** 单独定位某一个视频 */
@@ -148,56 +188,65 @@ function seek(slot, t, { force = false } = {}) {
 /** 两边同时平移 delta 秒（联动轴拖动 / 逐帧都走这里，对齐关系保持不变） */
 function seekBoth(delta, { force = false } = {}) {
   for (const slot of ['A', 'B']) {
-    if (elOf(slot)) seek(slot, pos.value[slot] + delta, { force })
+    if (slotRef(slot).value.url && elOf(slot)) seek(slot, pos.value[slot] + delta, { force })
   }
 }
 
 /* ---------------- 播放与同步 ---------------- */
 
-/** 播放起点，用于判断两边「各自走了多远」，而不是比较绝对位置 */
-let start = { A: 0, B: 0 }
+function readPositions() {
+  pos.value = {
+    A: A.value.url ? elStore.A.currentTime : 0,
+    B: B.value.url ? elStore.B.currentTime : 0,
+  }
+}
 
 function tickSync() {
-  const a = elStore.A
-  const b = elStore.B
-  if (a && !a.paused) pos.value = { ...pos.value, A: a.currentTime }
-  if (b && !b.paused) pos.value = { ...pos.value, B: b.currentTime }
-
-  // 同步：比较「从起点各走了多少」，谁走得快就把另一个拉到同等进度，
-  // 这样即使两段视频本来错开几秒也对得上
-  if (a && b && !a.paused && !b.paused) {
-    const advA = a.currentTime - start.A
-    const advB = b.currentTime - start.B
-    const toler = 0.05 + rate.value * 0.04
-    if (advA - advB > toler) b.currentTime = start.B + advA
-    else if (advB - advA > toler) a.currentTime = start.A + advB
-  }
-  if (playing.value) rafId.value = requestAnimationFrame(tickSync)
+  if (!playing.value) return
+  if (bothLoaded.value) follow(elStore.A, elStore.B, performance.now())
+  readPositions()
 }
 
 function play() {
-  const a = elStore.A
-  const b = elStore.B
-  if (!a && !b) return
-  start = { A: a ? a.currentTime : 0, B: b ? b.currentTime : 0 }
-  if (a) a.playbackRate = rate.value
-  if (b) b.playbackRate = rate.value
+  if (measuring.value) pause()
+  const slots = ['A', 'B'].filter(slot => slotRef(slot).value.url && elOf(slot))
+  if (!slots.length || playing.value) return
+  const token = ++generation
+  mixer.prepare(slots.map(elOf))
+  offset = pos.value.B - pos.value.A
+  follow = createFollower(offset, rate.value)
   playing.value = true
-  showTrim.value = false // 播放时收起分别微调（那时用不上）
-  if (a) a.play().catch(() => {})
-  if (b) b.play().catch(() => {})
-  cancelAnimationFrame(rafId.value)
-  rafId.value = requestAnimationFrame(tickSync)
+  showTrim.value = false
+  for (const slot of slots) {
+    const el = elOf(slot)
+    el.preservesPitch = true
+    el.playbackRate = rate.value
+    el.play().catch(() => {
+      if (generation === token) onVideoError(slot)
+    })
+    if (!slotRef(slot).value.fpsDetected) startFpsProbe(slot)
+  }
+  // The decoder paints the video frames. Only update the time displays here.
+  clock = setInterval(tickSync, 40)
 }
 
 function pause() {
-  // 停之前先把真实位置记下来，否则逐帧会从旧位置起步
-  if (elStore.A && !elStore.A.paused) pos.value = { ...pos.value, A: elStore.A.currentTime }
-  if (elStore.B && !elStore.B.paused) pos.value = { ...pos.value, B: elStore.B.currentTime }
+  ++generation
+  clearInterval(clock)
+  clearTimeout(measurement)
+  if (playing.value) readPositions()
   playing.value = false
-  cancelAnimationFrame(rafId.value)
-  elStore.A?.pause()
-  elStore.B?.pause()
+  for (const el of Object.values(elStore)) {
+    if (!el) continue
+    el.pause()
+    if (el.playbackRate !== rate.value) el.playbackRate = rate.value
+  }
+  if (measuring.value) {
+    measuring.value = false
+    for (const slot of ['A', 'B']) {
+      if (slotRef(slot).value.url) seek(slot, pos.value[slot], { force: true })
+    }
+  }
 }
 
 function togglePlay() {
@@ -208,11 +257,12 @@ function togglePlay() {
 /** 逐帧：先暂停，再两边各走 1/fps */
 function step(frames) {
   pause()
-  seekBoth(frames / (A.value.fps || 30), { force: true })
+  seekBoth(frames / (slotRef(primary.value).value.fps || 30), { force: true })
 }
 
 function setRate(v) {
   rate.value = v
+  if (playing.value) follow = createFollower(offset, v)
   if (elStore.A) elStore.A.playbackRate = v
   if (elStore.B) elStore.B.playbackRate = v
 }
@@ -223,7 +273,7 @@ function setRate(v) {
 function onLinkedTime(e) {
   pause()
   const target = Number(e.target.value)
-  seekBoth(target - pos.value.A, { force: true })
+  seekBoth(target - pos.value[primary.value], { force: true })
 }
 
 /** 单视频滑条 */
@@ -248,25 +298,23 @@ function measureFps(slot) {
   const el = elOf(slot)
   if (!el || !el.currentSrc) return
   if (typeof el.requestVideoFrameCallback !== 'function') return
+  pause()
+  const token = generation
   measuring.value = true
   samples[slot] = []
-  const resume = { ...pos.value }
-  const restore = () => {
-    el.pause()
-    elStore.A?.pause()
-    elStore.B?.pause()
-    playing.value = false
-    cancelAnimationFrame(rafId.value)
-    measuring.value = false
-    seek('A', resume.A, { force: true })
-    seek('B', resume.B, { force: true })
-  }
+  mixer.prepare([el])
   startFpsProbe(slot)
-  el.play()
-    .then(() => setTimeout(restore, 900))
-    .catch(() => {
-      measuring.value = false
-    })
+  el.play().then(() => {
+    if (generation === token) measurement = setTimeout(pause, 900)
+  }).catch(() => {
+    if (generation === token) pause()
+  })
+}
+
+function bindVideo(slot, el) {
+  if (elStore[slot] === el) return
+  elStore[slot] = el
+  mixer.retain(Object.values(elStore))
 }
 
 function toggleMirror(slot, axis) {
@@ -275,30 +323,42 @@ function toggleMirror(slot, axis) {
   obj.value[key] = !obj.value[key]
 }
 
+onMounted(() => {
+  stage.value.closest('[data-wb="video"]').addEventListener('wb-leave-video', leave)
+  window.addEventListener('pagehide',leave)
+})
 onBeforeUnmount(() => {
-  cancelAnimationFrame(rafId.value)
-  if (A.value.url) URL.revokeObjectURL(A.value.url)
-  if (B.value.url) URL.revokeObjectURL(B.value.url)
+  stage.value?.closest('[data-wb="video"]')?.removeEventListener('wb-leave-video',leave)
+  window.removeEventListener('pagehide',leave)
+  leave()
+  mixer.dispose()
+  discard(A.value.url)
+  discard(B.value.url)
 })
 </script>
 
 <template>
   <CollapsibleCard id="video" title="视频对比器" :summary="summary" :default-open="false">
-    <p class="tip">
-      逐帧 / 慢放 / 镜像看动作细节。**只支持本地视频文件** —— 平台视频（B站、YouTube）
-      是跨域内容，拿不到解码后的帧，无法逐帧定位。
-    </p>
-
-    <div class="stage">
+    <div v-if="recent.length" class="recent-books">
+      <span>最近合集</span>
+      <button v-for="book in recent" :key="book.source" type="button" @click="showCatalog(book)">
+        {{ book.title }}
+      </button>
+    </div>
+    <VideoCatalogSheet v-if="sheet" :key="sheet.book.source" :book="sheet.book" :focus-index="sheet.index"
+      :current="current" :pending="pending" :failed="failed" :states="imports"
+      @choose="choose" @pick-result="pickResult" @close="closeCatalog" @cancel="cancel" />
+    <div class="stage" ref="stage">
       <section v-for="slot in ['A', 'B']" :key="slot" class="slot">
         <div class="slot-head">
           <span class="badge">{{ slot }}</span>
-          <span class="fname">{{ (slot === 'A' ? A : B).name || '未选择文件' }}</span>
+          <span class="fname">{{ (slot === 'A' ? A : B).name || '待导入' }}</span>
         </div>
 
         <div class="video-box">
           <video
-            :ref="(el) => { elStore[slot] = el }"
+            :key="slot + (slot === 'A' ? A : B).url.startsWith('https:')"
+            :ref="(el) => bindVideo(slot, el)"
             :src="(slot === 'A' ? A : B).url || undefined"
             playsinline
             preload="metadata"
@@ -306,16 +366,35 @@ onBeforeUnmount(() => {
               transform: `scaleX(${(slot === 'A' ? A : B).mirrorX ? -1 : 1}) scaleY(${(slot === 'A' ? A : B).mirrorY ? -1 : 1})`,
             }"
             @loadedmetadata="onLoaded(slot)"
+            @error="onVideoError(slot)"
             @ended="pause"
           />
-          <p v-if="!(slot === 'A' ? A : B).url" class="placeholder">点下面的按钮选一个视频文件</p>
+          <p v-if="!(slot === 'A' ? A : B).url" class="placeholder">选择本地视频或粘贴链接</p>
         </div>
 
+        <div class="ep-nav" v-if="current[slot]">
+          <button type="button" class="ep-prev" :disabled="imports[slot].busy || !current[slot].index"
+            @click="switchBy(slot,-1)">‹ 上一集</button>
+          <button type="button" class="ep-list" @click="showCatalog(current[slot].book,current[slot].index)">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M2 5h2m2 0h12M2 10h2m2 0h12M2 15h2m2 0h12"/>
+            </svg>{{ episodeNumber(current[slot].row) }} 选集
+          </button>
+          <button type="button" class="ep-next"
+            :disabled="imports[slot].busy || current[slot].index+1>=current[slot].book.rows.length"
+            @click="switchBy(slot,1)">下一集 ›</button>
+        </div>
         <div class="slot-actions">
           <label class="pick">
-            选择视频
+            本地
             <input type="file" accept="video/*" @change="pickFile(slot, $event)" />
           </label>
+          <button class="link-switch" type="button" :aria-expanded="imports[slot].open"
+            :aria-controls="'import-'+slot" @click="showLink(slot)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+              <path d="M10 14l4-4M7 12l-2 2a4 4 0 0 0 5.7 5.7l3-3M17 12l2-2a4 4 0 0 0-5.7-5.7l-3 3"/>
+            </svg>链接
+          </button>
           <button
             class="mini"
             type="button"
@@ -336,6 +415,43 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
+        <p v-if="pending[slot] && !imports[slot].open" class="video-notice ep-loading" role="status">
+          <span>{{ episodeNumber(pending[slot].row) }}　{{ imports[slot].message }}</span>
+          <button type="button" @click="cancel(slot)">取消</button>
+        </p>
+        <p v-else-if="!imports[slot].open && (imports[slot].error || imports[slot].busy)"
+          class="video-notice" :class="{rejected:imports[slot].error}" role="status">
+          {{ imports[slot].error || imports[slot].message }}
+        </p>
+        <form v-if="imports[slot].open" :id="'import-'+slot" class="link-form"
+          @submit.prevent="!imports[slot].busy && load(slot)">
+          <div class="link-head">
+            <label :for="'video-link-'+slot">导入 {{ slot }} 栏<span v-if="platformLabel(slot)" class="link-platform">{{ platformLabel(slot) }}</span></label>
+            <button type="button" class="link-close" @click="toggle(slot)">{{ imports[slot].busy ? '取消导入' : '收起' }}</button>
+          </div>
+          <input :id="'video-link-'+slot" class="link-text" type="text" inputmode="url"
+            enterkeyhint="go" v-model="imports[slot].text" :disabled="imports[slot].busy"
+            :placeholder="android ? '粘贴视频、合集链接或 BV 号' : '粘贴 HTTPS 视频直链'"
+            @input="edit(slot)" @keydown.esc="toggle(slot)" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="8192">
+          <div v-if="!imports[slot].busy" class="link-buttons">
+            <button type="submit" class="link-main" :disabled="!imports[slot].text.trim()">解析导入</button>
+            <button v-if="android" type="button" class="link-return" @click="pickResult(slot)">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+                <path d="M3 19V5h7l2 3h9v11z"/><path d="M12 10v6m-2.5-2.5L12 16l2.5-2.5"/>
+              </svg>选取下载结果
+            </button>
+          </div>
+          <progress v-else-if="imports[slot].progress!=null" :value="imports[slot].progress" max="1"/>
+          <progress v-else />
+          <div class="link-status" aria-live="polite">
+            <p v-if="imports[slot].error" class="link-error">{{ imports[slot].error }}</p>
+            <p v-if="imports[slot].message">{{ imports[slot].message }}</p>
+            <p v-else-if="!imports[slot].error && !imports[slot].busy">
+              {{ android ? '支持公开视频和合集，读取目录后可分别选入 A、B 栏。' : '网页端支持浏览器可播放的直链，平台分享链接请用安卓版。' }}
+            </p>
+          </div>
+        </form>
         <div class="slot-meta">
           <span class="t">{{ fmt(pos[slot], (slot === 'A' ? A : B).fps) }}</span>
           <span class="fps"
@@ -377,13 +493,13 @@ onBeforeUnmount(() => {
         type="range"
         :min="0"
         :max="dur || 1"
-        :step="1 / (A.fps || 30)"
-        :value="pos.A"
+        :step="1 / ((primary === 'A' ? A : B).fps || 30)"
+        :value="pos[primary]"
         @input="onLinkedTime"
       />
       <div class="time-row">
-        <span class="t">{{ fmt(pos.A, A.fps) }}</span>
-        <span class="total">/ {{ fmt(dur, A.fps) }}</span>
+        <span class="t">{{ fmt(pos[primary], (primary === 'A' ? A : B).fps) }}</span>
+        <span class="total">/ {{ fmt(dur, (primary === 'A' ? A : B).fps) }}</span>
         <span v-if="bothLoaded" class="diff" :class="{ warn: Math.abs(diffFrames) > 0 }">
           B 比 A {{ diffSeconds >= 0 ? '慢' : '快' }} {{ Math.abs(diffFrames) }} 帧
         </span>
@@ -423,16 +539,17 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.tip {
-  margin: 0 0 12px;
-  font-size: 11px;
-  line-height: 1.7;
-  color: #8fa3bf;
-  background: #0f1729;
-  border-left: 2px solid #2f6fd0;
-  padding: 8px 10px;
-  border-radius: 0 8px 8px 0;
-}
+.recent-books,.ep-nav,.ep-loading{display:flex;align-items:center;gap:7px}
+.recent-books{margin:0 0 12px;overflow-x:auto;scrollbar-width:none;white-space:nowrap;color:#a6afbf;font-size:13px}
+.recent-books button,.ep-nav button,.ep-loading button{border:0;border-radius:10px;background:#16181e;color:#e3e7ed;font-size:13px;min-height:36px;padding:0 10px}
+.recent-books button{flex:0 0 auto;overflow:hidden;text-overflow:ellipsis;max-width:65%;border:1px solid #282d35}
+.ep-nav{margin-top:7px}
+.ep-nav button{flex:1;padding:0 2px;white-space:nowrap}
+.ep-nav button:disabled{opacity:.36}
+.ep-nav .ep-list{flex:1.45;display:flex;align-items:center;justify-content:center;gap:5px;color:var(--slotcolor)}
+.ep-list svg{width:17px}
+.ep-loading{justify-content:space-between}
+.ep-loading button{flex-shrink:0}
 
 .stage {
   display: grid;

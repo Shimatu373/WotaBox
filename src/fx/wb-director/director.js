@@ -844,7 +844,7 @@ const openDirector = (() => {
    const x=portrait&&menu!=='tempo'?hr.left-r.left+(hr.width-fly.offsetWidth)/2:ar.left-r.left;
    fly.style.left=clamp(x,hr.left-r.left+8,hr.right-r.left-fly.offsetWidth-8)+'px';
  }
- function showPop(key){
+ function showPop(key, resize=true){
    menu=key;
    q('.pop').hidden=!key;
    q('.events').setAttribute('aria-expanded',String(!!key&&key!=='tempo'));
@@ -855,7 +855,12 @@ const openDirector = (() => {
    q('.tempo-form').hidden=key!=='tempo';
    q('.action-btn').classList.toggle('on',key==='list');
    q('.events').classList.toggle('on',!!key&&key!=='tempo');
-   sizePopup()
+   if(!key){
+     const shelf=q('.shelf');
+     shelf.onscroll=null;
+     shelf.replaceChildren()
+   }
+   if(resize)sizePopup()
  }
  function closePop(){
    if(!menu)return;
@@ -874,25 +879,35 @@ const openDirector = (() => {
    for(const tab of q('.poolnav').querySelectorAll('[data-tab]'))tab.classList.toggle('on',sourceTab===tab.dataset.tab);
    const sets=sourceTab==='self'?library:sourceTab==='mine'?pool.filter(e=>e.status):pool;
    choices=sets.filter(e=>!term||e.search?.includes(normalized)||e.name.toLowerCase().includes(term));
-   const shelf=q('.shelf'),frag=document.createDocumentFragment();
-   for(let i=0;i<choices.length;i++){
-     const item=choices[i],el=document.createElement('button');
-     el.type='button';el.dataset.index=i;el.className='choice';
-     const name=document.createElement('b'),meta=document.createElement('small');
-     name.textContent=item.name;
-     meta.textContent=item.kind==='custom'?item.unit==='bars'?item.value+' 个八拍  /  '+fmt(fullLength(item))+'s':item.value+' 秒  /  '+fmt(item.value/beat8())+' 个八拍':
-       item.subtitle&&item.subtitle!==item.name?item.subtitle:'4 个八拍  /  '+fmt(fullLength(item))+'s';
-     el.append(name,meta);el.title=item.name+'  '+fmt(fullLength(item))+' 秒';
-     if(item.status)el.classList.add('owned');
-     frag.append(el);
+   const shelf=q('.shelf');
+   shelf.replaceChildren();shelf.scrollTop=0;
+   let shown=0;
+   function append(){
+     const end=Math.min(shown+60,choices.length);
+     const frag=document.createDocumentFragment();
+     for(let i=shown;i<end;i++){
+       const item=choices[i],el=document.createElement('button');
+       el.type='button';el.dataset.index=i;el.className='choice';
+       const name=document.createElement('b'),meta=document.createElement('small');
+       name.textContent=item.name;
+       meta.textContent=item.kind==='custom'?item.unit==='bars'?item.value+' 个八拍  /  '+fmt(fullLength(item))+'s':item.value+' 秒  /  '+fmt(item.value/beat8())+' 个八拍':
+         item.subtitle&&item.subtitle!==item.name?item.subtitle:'4 个八拍  /  '+fmt(fullLength(item))+'s';
+       el.append(name,meta);el.title=item.name+'  '+fmt(fullLength(item))+' 秒';
+       if(item.status)el.classList.add('owned');
+       frag.append(el);
+     }
+     shelf.append(frag);
+     shown=end;
+     if(shown===choices.length)shelf.onscroll=null
    }
-   shelf.replaceChildren(frag);shelf.scrollTop=0;
+   shelf.onscroll=()=>{if(shelf.scrollHeight-shelf.scrollTop-shelf.clientHeight<480)append()};
+   append();
    if(!choices.length)shelf.textContent=term?'没有找到符合的动作':sourceTab==='mine'?'尚无已习得的技，可切换到技图鉴':'点击「自定义动作」创建';
    q('.source-count').textContent=choices.length+' 项  /  '+bpmText()+' BPM';
    sizePopup()
  }
  function catalog(tab){
-   sourceTab=tab;q('.query').value='';showPop('list');listActions()
+   sourceTab=tab;q('.query').value='';showPop('list',false);listActions()
  }
  function toggleEvents(){
    if(menu&&menu!=='tempo'){closePop();return}

@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle state) {
         registerPlugin(WotaSnap.class);
         registerPlugin(WotaPlayback.class);
+        registerPlugin(WotaVideo.class);
         super.onCreate(state);
     }
 }

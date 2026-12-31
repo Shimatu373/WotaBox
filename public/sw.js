@@ -9,7 +9,7 @@
  * 升级缓存版本时改 CACHE 名字即可，旧缓存会在 activate 时清掉。
  */
 
-const CACHE = 'wota-fx-v19'
+const CACHE = 'wota-fx-v24'
 const ENTRY = '/'
 
 self.addEventListener('install', (event) => {
@@ -40,7 +40,7 @@ self.addEventListener('fetch', (event) => {
   // 只处理同源 GET
   if (request.method !== 'GET') return
   const url = new URL(request.url)
-  if (url.origin !== self.location.origin) return
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/_capacitor_')) return
 
   event.respondWith(
     fetch(request)

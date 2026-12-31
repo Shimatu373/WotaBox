@@ -1,7 +1,7 @@
 <script setup>
 import { useFxPanels } from '../fx/setup.js'
 const panels = useFxPanels()
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import CollapsibleCard from './CollapsibleCard.vue'
 import DifficultyBar from './DifficultyBar.vue'
 import { WAZA, SERIES_INFO, wikiUrl, allSeries, typeMeta } from '../data/waza.js'
@@ -49,10 +49,8 @@ function toggleDiff(key) {
 // 「全部」时按系列归组，方便在几十个技里扫读
 const groupedFiltered = computed(() => {
   const list = [...filtered.value]
-  const order = (w) => {
-    const i = seriesList.value.indexOf(w.series || '未分类')
-    return i === -1 ? 999 : i
-  }
+  const ranks = new Map(seriesList.value.map((s, i) => [s, i]))
+  const order = (w) => ranks.get(w.series || '未分类') ?? 999
   list.sort((a, b) => order(a) - order(b))
 
   const counts = Object.create(null)
@@ -80,6 +78,59 @@ const filtered = computed(() => {
     return !kw || w.searchText.includes(kw)
   })
 })
+
+// Keep the full index for search and counts. Off-screen blocks reserve their
+// last measured height, so multiline names and open details can grow naturally.
+const listRoot = ref(null)
+const blockSize = 16
+const visibleBlocks = reactive(new Set())
+const heights = new Map()
+const canObserve = typeof IntersectionObserver !== 'undefined'
+const blocks = computed(() => {
+  const all = groupedFiltered.value
+  const result = []
+  for (let from = 0; from < all.length; from += blockSize) {
+    const rows = all.slice(from, from + blockSize)
+    const estimate = rows.reduce((sum, w) => sum + 64 + (w.showHead ? 36 : 0), 0)
+    result.push({ from, rows, estimate })
+  }
+  return result
+})
+const expandedBlock = computed(() => expandedId.value
+  ? blocks.value.find(block => block.rows.some(w => w.id === expandedId.value)) : null)
+function renderBlock(block) {
+  return !canObserve || blocks.value.length <= 4 || !block.from ||
+    visibleBlocks.has(block.from) || block === expandedBlock.value
+}
+
+let observer
+function observeList() {
+  observer?.disconnect()
+  if (!canObserve || !listRoot.value || blocks.value.length <= 4) return
+  observer = new IntersectionObserver((entries, owner) => {
+    if (owner !== observer) return
+    for (const {target, isIntersecting, boundingClientRect} of entries) {
+      const from = Number(target.dataset.from)
+      if (isIntersecting) visibleBlocks.add(from)
+      else {
+        if (target.childElementCount && boundingClientRect.height > 0) {
+          heights.set(from, boundingClientRect.height)
+        }
+        visibleBlocks.delete(from)
+      }
+    }
+  }, {rootMargin:'700px 0px'})
+  for (const el of listRoot.value.children) {
+    if (el.dataset.from !== '0') observer.observe(el)
+  }
+}
+watch(blocks, () => {
+  heights.clear()
+  visibleBlocks.clear()
+})
+watch(blocks, observeList, {flush: 'post'})
+onMounted(observeList)
+onBeforeUnmount(() => observer?.disconnect())
 
 const summary = computed(() => `${WAZA.length} 个技  ${allSeries().length} 个系列`)
 
@@ -181,8 +232,11 @@ function seriesMeta(name) {
       </div>
     </div>
 
-    <ul v-if="groupedFiltered.length" class="list">
-      <li v-for="w in groupedFiltered" :key="w.id" class="item" :class="{ open: expandedId === w.id, 'has-head': w.showHead }">
+    <div ref="listRoot">
+    <ul v-for="block in blocks" :key="block.from" class="list" :data-from="block.from"
+      :style="renderBlock(block) ? null : {height: (heights.get(block.from) || block.estimate) + 'px'}">
+      <li v-for="(w, index) in renderBlock(block) ? block.rows : []" :key="w.id"
+        :aria-setsize="filtered.length" :aria-posinset="block.from + index + 1" class="item" :class="{ open: expandedId === w.id, 'has-head': w.showHead }">
         <div v-if="w.showHead" class="group-head">
           <span class="group-name">{{ w.headName }}</span>
           <span class="group-n">{{ w.seriesCount }} 个</span>
@@ -332,8 +386,9 @@ function seriesMeta(name) {
         </div>
       </li>
     </ul>
+    </div>
 
-    <p v-else class="empty big">没有匹配的技</p>
+    <p v-if="!groupedFiltered.length" class="empty big">没有匹配的技</p>
 
   </CollapsibleCard>
 </template>
@@ -471,7 +526,7 @@ function seriesMeta(name) {
   border-top: 1px solid var(--line);
 }
 
-.item:first-child {
+.list:first-child .item:first-child {
   border-top: none;
 }
 
@@ -779,7 +834,7 @@ code {
   border-top: 1px solid var(--line);
 }
 
-.item:first-child .group-head {
+.list:first-child .item:first-child .group-head {
   border-top: none;
   padding-top: 2px;
 }
