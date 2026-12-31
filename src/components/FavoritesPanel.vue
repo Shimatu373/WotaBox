@@ -1,4 +1,6 @@
 <script setup>
+import { useFxPanels } from '../fx/setup.js'
+const panels = useFxPanels()
 import { computed, ref } from 'vue'
 import CollapsibleCard from './CollapsibleCard.vue'
 import DifficultyBar from './DifficultyBar.vue'
@@ -17,6 +19,7 @@ import {
 } from '../composables/useCollections.js'
 
 const mode = ref('collections') // collections | pool
+panels.collection = mode
 const activeId = ref(collections[0]?.id ?? 'fav')
 const creating = ref(false)
 const newName = ref('')
@@ -60,10 +63,10 @@ const poolGroups = computed(() => {
 const summary = computed(() => {
   if (mode.value === 'pool') {
     const { proficient, learned } = poolGroups.value
-    return `${proficient.length} 已上手 · ${learned.length} 已习得`
+    return `${proficient.length} 已上手  ${learned.length} 已习得`
   }
   const n = collections.reduce((s, c) => s + c.items.length, 0)
-  return `${collections.length} 个收藏夹 · ${n} 条记录`
+  return `${collections.length} 个收藏夹  ${n} 条记录`
 })
 
 function startCreate() {
@@ -258,9 +261,6 @@ function deleteActive() {
         </section>
       </template>
 
-      <p class="hint">
-        个人技池由所有收藏夹汇总而成，只读。同一技在多个收藏夹里有不同状态时，按最高状态显示。
-      </p>
     </template>
   </CollapsibleCard>
 </template>

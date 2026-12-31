@@ -1,24 +1,47 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useFxPanels } from '../fx/setup.js'
+const panels = useFxPanels()
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import PlaybackTest from './PlaybackTest.vue'
+import { usePlaybackTest } from '../fx/wb-tempo/playback.js'
 import CollapsibleCard from './CollapsibleCard.vue'
 import { bpm as sharedBpm, requestOpenPanel } from '../composables/sharedState.js'
-import { analyzeBpm } from '../composables/bpmAnalysis.js'
-import { useTapTempo } from '../composables/useTapTempo.js'
+import {
+  scanFile, makeTap, boundTempo, speedNote, showMeter, meterWarning, caution,
+} from '../fx/wb-tempo/control.js'
+import { fmtTime } from '../composables/useAudioPlayer.js'
 
-const mode = ref('auto') // auto | manual
+const progress = ref(0)
+const mode = ref('auto') // auto | device | manual
+const { input: device, start, cancel, finish } = usePlaybackTest()
+const deviceCard = ref(null)
+watch(mode, value => {
+  if (value !== 'device') cancel()
+}, { flush: 'sync' })
+watch(() => device.result, value => {
+  if (mode.value === 'device' && value) showMeter(value.meter, deviceCard.value)
+}, { flush: 'post' })
 
 // ---------- 自动测试 ----------
 const fileName = ref('')
 const status = ref('idle') // idle | decoding | analyzing | done | error
 const errorMsg = ref('')
-const result = ref(null)
-const selected = ref(null)
+const fileResult = ref(null)
+const fileSelected = ref(null)
+const result = computed(() => mode.value === 'device' ? device.result : fileResult.value)
+const selected = computed({
+  get: () => mode.value === 'device' ? device.selected : fileSelected.value,
+  set(value) {
+    if (mode.value === 'device') device.selected = value
+    else fileSelected.value = value
+  },
+})
 
 const busy = computed(() => status.value === 'decoding' || status.value === 'analyzing')
 
 const statusText = computed(() => {
   if (status.value === 'decoding') return '解码中…'
-  if (status.value === 'analyzing') return '分析中…'
+  if (status.value === 'analyzing') return '分析中 ' + progress.value + '%'
   return '选择音频文件'
 })
 
@@ -28,18 +51,21 @@ async function handleFile(event) {
 
   fileName.value = file.name
   errorMsg.value = ''
-  result.value = null
-  selected.value = null
+  fileResult.value = null
+  fileSelected.value = null
 
   try {
-    const r = await analyzeBpm(file, {
+    progress.value = 0
+    const r = await scanFile(file, {
+      onProgress: (value) => { progress.value = value },
       onStatus: (s) => {
         status.value = s
       },
     })
-    result.value = r
-    selected.value = r.bpm
+    fileResult.value = r
+    fileSelected.value = r.bpm
     status.value = 'done'
+    showMeter(r.meter, event.target)
   } catch (e) {
     errorMsg.value = e?.message || '分析失败，换个文件试试'
     status.value = 'error'
@@ -56,22 +82,21 @@ const {
   reset: resetTap,
   steadiness,
   canUse,
-} = useTapTempo()
+} = makeTap(ref, computed)
 const pulseKey = ref(0)
 
-function onTap() {
-  tap()
-  pulseKey.value += 1
+function onTap(event) {
+  if (tap(event?.timeStamp)) pulseKey.value += 1
 }
 
 // 电脑上可以用空格 / 回车点拍，方便调试
 function onKey(e) {
-  if (mode.value !== 'manual') return
+  if (e.repeat || !panels.tapVisible?.() || mode.value !== 'manual') return
   if (e.code !== 'Space' && e.code !== 'Enter') return
   const tag = (e.target?.tagName || '').toLowerCase()
   if (tag === 'input' || tag === 'textarea') return
   e.preventDefault()
-  onTap()
+  onTap(e)
 }
 
 onMounted(() => window.addEventListener('keydown', onKey))
@@ -80,11 +105,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 // ---------- 共用 ----------
 const activeBpm = computed(() => (mode.value === 'manual' ? tapBpm.value : selected.value))
 
-function describe(b) {
-  if (b < 90) return '慢速 · 适合拆解动作'
-  if (b < 130) return '中速 · 常见副歌区间'
-  if (b < 170) return '快速 · 需要一定熟练度'
-  return '极快 · 注意保护手腕'
+panels.scan = {
+  mode, result: activeBpm, cancelListening: cancel,
+  status: computed(() => mode.value === 'device' ? device.state : status.value),
 }
 
 const practice = computed(() => {
@@ -96,7 +119,7 @@ const practice = computed(() => {
     bar: (beat * 8).toFixed(2),
     group: (beat * 32).toFixed(1),
     slow: Math.max(40, Math.round((b * 0.8) / 5) * 5),
-    desc: describe(b),
+    desc: speedNote(b),
   }
 })
 
@@ -112,7 +135,7 @@ const summary = computed(() => (activeBpm.value ? `${activeBpm.value} BPM` : '�
 function sendToMetronome() {
   const b = Number(activeBpm.value)
   if (!b) return
-  sharedBpm.value = Math.min(220, Math.max(40, Math.round(b)))
+  sharedBpm.value = boundTempo(b)
   requestOpenPanel('metronome')
 }
 </script>
@@ -127,6 +150,16 @@ function sendToMetronome() {
         @click="mode = 'auto'"
       >
         自动测试
+      </button>
+      <button
+        v-if="device.available"
+        class="tab"
+        :class="{ on: mode === 'device' }"
+        :aria-pressed="mode === 'device'"
+        type="button"
+        @click="mode = 'device'"
+      >
+        手机内音
       </button>
       <button
         class="tab"
@@ -149,12 +182,16 @@ function sendToMetronome() {
         />
         <span class="picker-icon">{{ busy ? '⏳' : '🎵' }}</span>
         <span class="picker-title">{{ statusText }}</span>
-        <span class="picker-sub">mp3 / wav / m4a · 在本机分析，不上传</span>
+        <span class="picker-sub">MP3 / WAV / M4A / FLAC</span>
       </label>
 
       <p v-if="fileName" class="file">{{ fileName }}</p>
       <p v-if="status === 'error'" class="error">{{ errorMsg }}</p>
     </template>
+
+    <div v-else-if="mode === 'device'" ref="deviceCard">
+      <PlaybackTest :input="device" @start="start" @cancel="cancel" @finish="finish" />
+    </div>
 
     <!-- ============ 手动测试 ============ -->
     <template v-else>
@@ -168,7 +205,7 @@ function sendToMetronome() {
 
       <p class="tap-meta">
         已点击 <b>{{ tapCount }}</b> 次
-        <span v-if="steadiness" class="stead" :class="steadiness.cls">· {{ steadiness.label }}</span>
+        <span v-if="steadiness" class="stead" :class="steadiness.cls">{{ steadiness.label }}</span>
       </p>
 
       <div class="tap-actions">
@@ -177,35 +214,47 @@ function sendToMetronome() {
       </div>
     </template>
 
-    <!-- ============ 结果（两种模式共用） ============ -->
+    <!-- 测试结果 -->
     <template v-if="activeBpm && practice">
       <div class="bpm-row">
-        <span class="num">{{ activeBpm }}</span>
+        <span class="num" :class="{ 'wb-hot': activeBpm > 200 }">{{ activeBpm.toFixed(2) }}</span>
         <span class="unit">BPM</span>
       </div>
-      <p class="desc">{{ practice.desc }}</p>
+      <p v-if="activeBpm > 200" class="wb-risk" role="status">{{ caution }}</p>
+      <p v-else class="desc">{{ practice.desc }}</p>
+      <p v-if="mode !== 'manual' && result?.meter?.unusual" class="wb-meter-risk" role="status">
+        <strong>非常规拍型占比约 {{ result.meter.label }}</strong>
+        <span>{{ meterWarning }}</span>
+      </p>
 
-      <p v-if="mode === 'auto' && result" class="conf" :class="confidenceLabel.cls">
-        {{ confidenceLabel.text }} · 相关系数 {{ (result.confidence * 100).toFixed(0) }}%
+      <p v-if="mode !== 'manual' && result" class="conf" :class="confidenceLabel.cls">
+        {{ confidenceLabel.text }}  {{ (result.confidence * 100).toFixed(0) }}%
       </p>
       <p v-else-if="mode === 'manual' && steadiness" class="conf" :class="steadiness.cls">
-        {{ steadiness.label }} · 离散度 {{ (steadiness.cv * 100).toFixed(1) }}%
+        {{ steadiness.label }}  离散度 {{ (steadiness.cv * 100).toFixed(1) }}%
       </p>
 
-      <div v-if="mode === 'auto' && result" class="alt">
+      <div v-if="mode !== 'manual' && result" class="alt">
         <span class="alt-label">觉得不对？试试</span>
         <button
           v-for="c in result.candidates"
           :key="c"
           class="alt-btn"
-          :class="{ on: c === selected }"
+          :class="{ on: c === selected, 'wb-hot': c > 200 }"
           type="button"
           @click="selected = c"
         >
-          {{ c }}
+          {{ c.toFixed(2) }}
         </button>
       </div>
 
+      <div v-if="mode !== 'manual' && result?.changed && result.regions?.length > 1" class="wb-sections">
+        <span>分段参考</span>
+        <button v-for="r in result.regions" :key="r.time" class="alt-btn" type="button"
+                :class="{ 'wb-hot': r.bpm > 200 }" @click="selected = r.bpm">
+          {{ fmtTime(r.time) }} / {{ r.bpm.toFixed(2) }}
+        </button>
+      </div>
       <dl class="facts">
         <div>
           <dt>一拍</dt>
@@ -221,12 +270,8 @@ function sendToMetronome() {
         </div>
       </dl>
 
-      <p class="tip">
-        建议先用 <b>{{ practice.slow }} BPM</b>（约原速 80%）把动作走顺，再逐步追到原速。
-      </p>
-
       <button class="primary" type="button" @click="sendToMetronome">
-        用 {{ activeBpm }} BPM 去练 →
+        用 {{ activeBpm.toFixed(2) }} BPM 去练 →
       </button>
     </template>
 
@@ -234,14 +279,6 @@ function sendToMetronome() {
       还差几下 —— 至少要有 2 个间隔（点 3 下）才能算出 BPM。
     </p>
 
-    <p class="hint">
-      <template v-if="mode === 'auto'">
-        算法看的是「能量上升沿」的周期性，鼓点清晰的曲子准，自由节奏或速度变化的曲子会偏。常见误差是倍速 / 半速 / 1.5 倍，用上面的候选按钮修正。
-      </template>
-      <template v-else>
-        取最近 8 次点击间隔的<b>中位数</b>，手抖点错一两下不会带偏结果。停手超过 2.5 秒会重新开始计数。电脑上也可以按空格点拍。
-      </template>
-    </p>
   </CollapsibleCard>
 </template>
 

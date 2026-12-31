@@ -2,8 +2,29 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
+    <style id="wb-opening-css">
+      html.wb-opening,html.wb-opening body{overflow:hidden!important;overscroll-behavior:none!important;touch-action:none!important}
+      html.wb-opening{background:#000!important}
+      html.wb-opening #app{pointer-events:none!important;user-select:none!important;-webkit-user-select:none!important}
+      html.wb-loading #app{visibility:hidden!important}
+      #wb-opening{position:fixed;inset:0;top:0;right:0;bottom:0;left:0;z-index:2147483647;
+        overflow:hidden;background:#000;isolation:isolate;touch-action:none;pointer-events:auto;
+        user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;will-change:opacity}
+      #wb-opening canvas{display:block;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+        max-width:none;max-height:none;pointer-events:none}
+    </style>
+    <script>
+      document.documentElement.classList.add('wb-opening','wb-loading');
+      window.__wbSafeUnlock=setTimeout(function(){
+        if(window.__wbOpeningRelease){window.__wbOpeningRelease();return;}
+        document.documentElement.classList.remove('wb-opening','wb-loading');
+        var n=document.getElementById('wb-opening'),a=document.getElementById('app');
+        if(n)n.remove();if(a){a.removeAttribute('inert');a.removeAttribute('aria-hidden');}
+      },6500);
+    </script>
+
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0b1020" />
+    <meta name="theme-color" content="#030305" />
     <meta name="description" content="给 wota 艺打师的学习与练习助手：四八拍节拍器、技图鉴、练习计时。" />
 
     <!-- 图标 -->
@@ -17,10 +38,22 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="WotaBox" />
 
-    <title>WotaBox</title>
+    <title>WotaBox FX</title>
+    <link rel="preload" href="/wb-type/SmileySans-Oblique.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/wb-type/WBTabular-Bold.woff2" as="font" type="font/woff2" crossorigin>
+    <script type="module" src="/src/main.js"></script>
   </head>
   <body>
-    <div id="app"></div>
-    <script type="module" src="/src/main.js"></script>
+    <div id="wb-opening" aria-hidden="true">
+      <canvas data-layer="light"></canvas>
+      <canvas data-layer="model"></canvas>
+      <canvas data-layer="sparks"></canvas>
+    </div>
+    <div id="wb-pulse" aria-hidden="true"><i></i><i></i></div>
+    <div id="app" inert aria-hidden="true"></div>
+    <script src="/wb-live/penlight.js"></script>
+    <script src="/wb-live/scene.js"></script>
+    <script src="/wb-live/opening.js"></script>
+
   </body>
 </html>

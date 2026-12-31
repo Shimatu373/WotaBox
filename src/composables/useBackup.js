@@ -123,7 +123,7 @@ export function localOverview() {
     /* 忽略 */
   }
   try {
-    const k = JSON.parse(localStorage.getItem(CHOREO_KEY) || '{}')
+    const k = JSON.parse(localStorage.getItem('wota:choreo:v2') || localStorage.getItem(CHOREO_KEY) || '{}')
     out.clips = Array.isArray(k.clips) ? k.clips.length : 0
   } catch {
     /* 忽略 */

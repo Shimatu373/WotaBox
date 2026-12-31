@@ -1,5 +1,8 @@
 <script setup>
-import { computed, watch } from 'vue'
+import { useFxPanels } from '../fx/setup.js'
+const panels = useFxPanels()
+import { makeEditor, caution, speedNote } from '../fx/wb-tempo/control.js'
+import { computed, ref, watch } from 'vue'
 import CollapsibleCard from './CollapsibleCard.vue'
 import { useMetronome } from '../composables/useMetronome.js'
 
@@ -8,8 +11,10 @@ const { bpm, countIn, isRunning, beatIndex, accentEnabled, toggle } = useMetrono
   countIn: 4,
 })
 
-const MIN_BPM = 40
-const MAX_BPM = 220
+panels.metro = {
+  bpm, count: countIn, running: isRunning, beat: beatIndex, accent: accentEnabled, toggle,
+}
+const { draft, active, warning, focus, input, finish, key, slide, add: nudge } = makeEditor(bpm, ref, watch)
 
 const countInOptions = [
   { value: 0, label: '关' },
@@ -17,25 +22,9 @@ const countInOptions = [
   { value: 8, label: '8 拍' },
 ]
 
-function nudge(delta) {
-  const next = Number(bpm.value) + delta
-  bpm.value = Math.min(MAX_BPM, Math.max(MIN_BPM, Math.round(next)))
-}
-
 function setCountIn(value) {
   countIn.value = value
 }
-
-// 挡住手动输入 / 拖动越界的情况
-watch(bpm, (v) => {
-  const n = Number(v)
-  if (!Number.isFinite(n)) {
-    bpm.value = 120
-    return
-  }
-  const clamped = Math.min(MAX_BPM, Math.max(MIN_BPM, Math.round(n)))
-  if (clamped !== n) bpm.value = clamped
-})
 
 // 预备拍阶段 beatIndex 为负数
 const isCountingIn = computed(() => isRunning.value && beatIndex.value < 0)
@@ -60,40 +49,33 @@ const statusText = computed(() => {
   if (beatIndex.value < 0) return '预备中'
   const bar = Math.floor((beatIndex.value % 32) / 8) + 1
   const pos = (beatIndex.value % 8) + 1
-  return `第 ${bar} 个八拍 · 第 ${pos} 拍`
+  return `第 ${bar} 个八拍  第 ${pos} 拍`
 })
 
-const summary = computed(() => `${bpm.value} BPM · ${isRunning.value ? '运行中' : '四个八拍一组'}`)
-
-const bpmNote = computed(() => {
-  const n = Number(bpm.value)
-  if (n < 90) return '慢速 · 适合拆解动作'
-  if (n < 130) return '中速 · 常见副歌区间'
-  if (n < 170) return '快速 · 需要一定熟练度'
-  return '极快 · 注意保护手腕'
-})
+const risk = computed(() => !active.value && !warning.value && bpm.value > 200)
 </script>
 
 <template>
-  <CollapsibleCard id="metronome" title="节拍器" :summary="summary">
+  <CollapsibleCard id="metronome" title="节拍器">
     <div class="readout">
-      <span class="bpm-value">{{ bpm }}</span>
-      <span class="bpm-unit">BPM</span>
+      <button class="wb-fine" type="button" aria-label="减 0.1 BPM" @click="nudge(-0.1)">−0.1</button>
+      <label class="wb-edit">
+        <input class="bpm-value wb-value" :class="{ 'wb-hot': bpm > 200 }" type="text"
+               inputmode="decimal" enterkeyhint="done" autocomplete="off" aria-label="节拍器 BPM"
+               :value="draft" @focus="focus" @input="input" @blur="finish" @keydown="key" />
+        <span class="wb-unit">BPM</span>
+      </label>
+      <button class="wb-fine" type="button" aria-label="加 0.1 BPM" @click="nudge(0.1)">+0.1</button>
     </div>
-
     <div class="bpm-control">
       <button class="step" type="button" aria-label="减速" @click="nudge(-5)">−5</button>
-      <input
-        v-model.number="bpm"
-        class="slider"
-        type="range"
-        :min="MIN_BPM"
-        :max="MAX_BPM"
-        step="1"
-      />
+      <input :value="Math.floor(bpm)" class="slider" type="range" min="30" max="400" step="1"
+             aria-label="调节速度" @input="slide" />
       <button class="step" type="button" aria-label="加速" @click="nudge(5)">+5</button>
     </div>
-    <p class="bpm-note">{{ bpmNote }}</p>
+    <p class="bpm-note" :class="{ 'wb-invalid': warning, 'wb-risk': risk }" role="status">
+      {{ warning || (active ? '输入 30 至 400，最多三位小数' : risk ? caution : speedNote(bpm)) }}
+    </p>
 
     <div class="grid-wrap">
       <div class="grid" :class="{ dimmed: isCountingIn }">
@@ -154,9 +136,6 @@ const bpmNote = computed(() => {
       </div>
     </div>
 
-    <p class="hint">
-      预备拍会用低音先数几拍，数完立刻进入正式循环；8 拍正好一个八拍，更贴近实际练习习惯。运行时自动保持屏幕常亮。
-    </p>
   </CollapsibleCard>
 </template>
 

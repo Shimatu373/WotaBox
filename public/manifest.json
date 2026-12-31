@@ -1,6 +1,6 @@
 {
-  "name": "WotaBox",
-  "short_name": "WotaBox",
+  "name": "WotaBox FX",
+  "short_name": "WotaBox FX",
   "description": "给 wota 艺打师的学习与练习助手：四八拍节拍器、技图鉴、练习计时。",
   "lang": "zh-CN",
   "dir": "ltr",
@@ -9,9 +9,9 @@
   "id": "/",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
-  "orientation": "portrait",
-  "background_color": "#0b1020",
-  "theme_color": "#0b1020",
+  "orientation": "any",
+  "background_color": "#030305",
+  "theme_color": "#030305",
   "categories": ["education", "music", "utilities"],
   "icons": [
     {

@@ -54,7 +54,7 @@ const diffFrames = computed(() => Math.round(diffSeconds.value * (A.value.fps ||
 
 const summary = computed(() => {
   const n = [A.value, B.value].filter((s) => s.url).length
-  return n ? `${n} 个视频 · ${rate.value}×` : '还没有载入视频'
+  return n ? `${n} 个视频  ${rate.value}×` : '还没有载入视频'
 })
 
 /** 秒 → mm:ss.ff（ff 是帧号，方便对照动作） */
@@ -419,9 +419,6 @@ onBeforeUnmount(() => {
       </p>
     </div>
 
-    <p class="hint">
-      逐帧 / 拖拽 / 播放都会让两个视频保持同步；对齐靠「分别微调」里各自的滑条，不用再一帧一帧地挪。
-    </p>
   </CollapsibleCard>
 </template>
 

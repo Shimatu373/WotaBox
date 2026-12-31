@@ -12,7 +12,7 @@ function loadBpm() {
     const raw = localStorage.getItem(KEY)
     if (!raw) return 120
     const n = Number(JSON.parse(raw).bpm)
-    if (Number.isFinite(n) && n >= 40 && n <= 220) return n
+    if (Number.isFinite(n) && n >= 30 && n <= 400) return Math.round(n * 1000) / 1000
   } catch {
     /* 忽略 */
   }

@@ -16,7 +16,7 @@ export function getCachedDetail(nameJa) {
 
 /** 这个技有没有详情分块（没有就是纯名字的技） */
 export function hasDetail(nameJa) {
-  return WIKI_CHUNKS[nameJa] !== undefined
+  return Object.hasOwn(WIKI_CHUNKS, nameJa)
 }
 
 /**
@@ -25,8 +25,8 @@ export function hasDetail(nameJa) {
  */
 export async function loadWazaDetail(nameJa) {
   if (cache.has(nameJa)) return cache.get(nameJa)
+  if (!hasDetail(nameJa)) return null
   const id = WIKI_CHUNKS[nameJa]
-  if (id === undefined) return null
   const mod = await LOADERS[id]()
   for (const [k, v] of Object.entries(mod.default || {})) {
     if (!cache.has(k)) cache.set(k, v)

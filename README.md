@@ -1,132 +1,89 @@
-# WotaBox
+# WotaBox FX v19
 
-> 🌐 **在线使用**：<https://wotabox.pages.dev>
-> 📦 **安卓安装包**：<https://github.com/Shimatu373/WotaBox/releases>
->
-> ⚠️ 本项目**不使用 GitHub Pages**。`*.github.io` 地址无法运行 —— 仓库里只有源码，
-> 能跑的产物需要 `npm run build` 生成，不在版本库里。
+面向 WOTA 艺练习的节拍器、音乐播放器、技图鉴和多人编排工具。这个分支由 [Mitsubanya](https://github.com/Mitsubanya/WotaBox/tree/fx-v16) 在 [Shimatu373 的 WotaBox](https://github.com/Shimatu373/WotaBox) 基础上修改，基于 [上游 0.11.0 的 ff7a943](https://github.com/Shimatu373/WotaBox/tree/ff7a943948f49d1614a191432fbc320e07504851)。[原版说明](https://github.com/Shimatu373/WotaBox/blob/ff7a943948f49d1614a191432fbc320e07504851/README.md) 中的在线站点和安装包对应上游项目。
 
-给 wota 艺打师的学习与练习工具箱。纯前端、离线可用，所有数据都存在你自己的设备上。
+## 开始练习
 
-> 开发笔记、关键决策与踩坑记录见 [docs/PROJECT-MEMORY.md](docs/PROJECT-MEMORY.md)。
+- **首页**可以直接输入 30 到 400 之间的 BPM，最多保留三位小数。橙色播放键启动节拍器，底鼓音量和预备拍在「练习」里调节。
+- **BPM 测试**支持导入音频、听取手机内音或手动点拍，结果显示两位小数。超过 200 BPM 时提示高速度风险。估计的非常规拍型占比超过 10% 时显示占比。强切分和变速段可能影响判断，可以用手动点拍复核。
+- **编排**支持横竖屏切换。导入完整音频，新增打师，拖动轨道两端设置上下场时间。长按动作或步伐拖入轨道，选中后拖动边缘裁切。双指放大可细调，播放时人形上方显示当前事件和技的剩余拍点。
+- **技库**保留技图鉴、收藏夹和个人技池。编排草稿与主轨音频单独保存在本机，清除应用数据或卸载前请留意。
 
-## 功能
+## 离线技图鉴
 
-| 模块 | 说明 |
-|---|---|
-| **节拍器** | 四八拍分组、三层重音（组头 / 八拍头 / 普通拍）、预备拍、屏幕常亮 |
-| **音乐播放器** | 本地音频无缝 A-B 循环、0.5–1.5× 变速、导入即自动识别 BPM |
-| **帮助** | 内置文档页：从切片段到走位关键帧的分步说明，第一次用照着走即可（`📖 帮助` 入口） |
-| **编排** | 把「歌曲片段 × 按顺序的动作」存成记录：动作既能从图鉴里选，也能直接写**自定义文本**（原创 / 缝合）；已保存的可以点 ✎ 解锁再改；一键复制成文本发给同伴 |
-| **站位 / 走位** | 编排的全屏子页面（横屏）：圆点＝打师，拖动摆位并按时间记关键帧（可硬切、可逐帧微调）；缺帧自动淡入淡出表示上下场；左栏看该打师在各片段的动作并可整条复制；**这一页可以直接控制播放器**播放 / 跳转 |
-| **BPM 测试** | 自动分析（Web Audio 能量包络 + 自相关）与手动点拍两种方式 |
-| **技图鉴** | **619 个技 / 52 个系列**，支持搜索、系列与难度筛选、跳转 wiki 原文 |
-| **难度分级** | 每技名后一条色条（机制已就位）；**目前全部「待评定」，分类暂停**，见下文说明 |
-| **收藏夹** | 自定义分组 + 三档掌握状态（未掌握 / 已习得 / 已上手），另有只读的「个人技池」 |
-| **数据备份** | 一键导出 / 导入全部本地数据，导入可撤销 |
-| **视频对比器** | 两个本地视频**联动时间轴**（同步播放 / 拖拽 / 逐帧）；对齐用「分别微调」里**各自独立的滑条**（平时收起）；0.1–2× 变速、左右镜像与上下翻转 |
+在「技库 → 技图鉴」搜索原名、译名、别名或技连出处。「含技连」显示附有时间标注的技，「仅分段」只显示有视频分段记录但未找到独立词条的技。这些技同样可以收藏、标记熟练度和加入编排。点开技名即可查看出处和时间，只有访问外部链接才需要联网。
 
-节拍器与音乐播放器共用同一个 `AudioContext`，所以可以**同时播放原曲和节拍**。
+本版移除了 v18 的联网刷新和验证窗口。图鉴内置 1,048 条记录，其中 626 个独立词条、413 条仅分段记录、5 条关联技及 4 条原有补录。合并同页异名时保留同一收藏夹里较高的学习进度。旧下载记录仅在迁移收藏时用于匹配技名或标题。
 
-## 关于技的分类（当前：暂停中）
+数据核对范围包括[技分类](https://wotagei.huijiwiki.com/wiki/分类:技)、[技连](https://wotagei.huijiwiki.com/wiki/分类:技连)和[多人技连](https://wotagei.huijiwiki.com/wiki/分类:多人技连)。13 个解析页可读取分段表。白狐的《解体新書》及らて、はら、かえで的《My Favorite Skills》仅补入能从单技资料交叉确认的分段。部分期数的表格仍为空。仅有时间记录的技不推断难度、作者或八拍数。
 
-技图鉴里为每个技预留了**技类型**（关西 / 火把 / 综合）和**难度**（基础 / 进阶 / 专家 / 大师）两个维度，
-界面上表现为**技名后面的一条小色条**。
+## 用后台音乐测试 BPM
 
-**这两个维度目前全部是「待确认」/「待评定」，尚未开始正式分类。**
+1. 在 Android 10 或更高版本的手机上，先用其他应用播放歌曲。最好选一个鼓点清楚的段落。
+2. 打开「练习 → BPM 测试 → 手机内音」，点「开始听取」，按系统提示允许录音和共享。若系统要求选择应用，请选择正在播放音乐的应用。
+3. 有声音后自动采样 20 秒。听满 8 秒即可点「立即分析」。结果可直接送到节拍器，拍型占比仅反映采样片段。
+4. 点「取消」、切换测试方式、离开 BPM 页面或停止系统共享都能结束采集。若一直收不到内音，约 7 秒后自动结束。
 
-原因：社团内部对判定口径存在分歧 —— 同一个技，不同打师给出的类型和难度并不一致，
-而这两项又直接影响「新手该从哪个技入门」这种实用的判断。在没有可靠的分类信源之前，
-与其给出一个看起来权威、实际各说各话的档位，不如先空着。
+Android 的[播放音频捕获](https://developer.android.com/media/platform/av-capture)需要录音权限和每次单独的共享授权。应用只接收其他应用允许共享的媒体、游戏和未标注类型的播放音频，排除自身的声音。不会启动麦克风、抓取屏幕画面或将音频写到文件。多个应用同时发声时可能混在一起。音乐应用禁止内录、设备策略限制或不同用户空间都可能导致静音，此时可改用文件或点拍。网页版和较旧的 Android 设备保留文件与点拍两种模式。
 
-**恢复条件**：等到可靠的分类信源之后重新进行 —— 例如官方分级、社团统一的评审记录，
-或教学机构成体系的标准。届时会在 `src/data/difficulty.js` 里逐条录入，
-并在这个 README 里公布对应的判定口径。
+## 本地运行
 
-> 现在所有技都显示比背景略亮的灰条：**留白 ≠ 最低档**，它表示「还没评」。
+使用 Node.js 22.12 或更新的受支持版本，在项目根目录执行以下命令。
 
-
-## 技术栈
-
-Vue 3 + Vite。无后端、无账号、无网络请求（除点击跳转 wiki 外）。
-
-- 音频：Web Audio API（`AudioBufferSourceNode` 做采样级精确循环，避免 `<audio>` 的接缝）
-- 计时：前瞻调度（lookahead scheduling），不用 `setInterval` 直接发声，避免累积漂移
-- 存储：`localStorage`
-- 安装：PWA（manifest + Service Worker，离线可用）
-
-## 快速开始
-
-```bash
-npm install
-npm run dev      # 开发服务器，5173
-npm run build    # 打包到 dist/
-npm run preview  # 预览生产版本，4173
+```sh
+git clone --branch fx-v16 https://github.com/Mitsubanya/WotaBox.git
+cd WotaBox
+npm ci
+npm run dev
 ```
 
-## 在手机上打开
+运行测试并构建网页，静态文件会生成到 `dist/`。
 
-开发时用 `npm run dev` 打印的 `Network` 地址即可（手机与电脑需在同一局域网）。
-
-⚠️ 注意：**局域网 HTTP 不是安全上下文**，Service Worker 无法注册，因此安卓 Chrome 不会给出安装入口。想真正「装到桌面」需要 HTTPS 或 localhost，例如：
-
-- 用 `cloudflared tunnel --url http://localhost:4173` 临时开一条 HTTPS 隧道
-- 或部署到任意支持 HTTPS 的静态托管
-- iOS 不受此限制，Safari「分享 → 添加到主屏幕」即可
-
-## 目录结构
-
-```
-src/
-├─ components/      各功能面板（每个都是可折叠卡片）
-├─ composables/     音频、播放、收藏夹、编排、备份等逻辑
-└─ data/            技数据（手写 curated + wiki 批量导入）
+```sh
+npm test
+npm run test:fx
+npm run build
+npm run preview
 ```
 
-加一个新功能 = 新增 `components/XxxPanel.vue`，用 `<CollapsibleCard>` 包一层，挂到 `App.vue`。
+如需验证移动端布局、旋转、缩放和吸附，可在构建后运行以下测试。脚本使用本地生成的节拍样本。内音测试用模拟的原生接口输入 PCM 数据。系统授权、跨应用采集和振动手感需要在 Android 设备上确认。
 
-## 开发脚本
-
-```bash
-npm test    # 静态检查 + 数据校验 + 编排/站位模型测试（提交前跑一遍）
+```sh
+python -m pip install playwright
+python -m playwright install chromium
+python tests/fx/ui-check.py dist
+python tests/fx/wiki-offline-check.py dist
+python tests/fx/playback-check.py dist
+python tests/fx/snap-check.py dist
+python tests/fx/rotation-check.py dist
 ```
 
-```bash
-node scripts/test-bpm.mjs    # BPM 自动分析准确度（合成鼓点轨）
-node scripts/test-tap.mjs    # 手动点拍逻辑
-node scripts/test-data.mjs   # 技数据完整性（重复 id / 非法类型 / 非法难度档位）
-node scripts/report-meta.mjs # 元数据覆盖率（按系列看作成者/视频缺口）
-node scripts/export-unclassified.mjs  # 导出未分类技清单（给社团分工填系列）
+## Android 调试版
+
+安装 JDK 21 和 Android SDK 36，配置好 SDK 路径后在项目根目录运行。
+
+```sh
+npm run build
+npx cap sync android
+cd android
+./gradlew testDebugUnitTest assembleDebug
 ```
 
-## 数据与隐私
+Windows 下最后一步使用 `.\gradlew.bat testDebugUnitTest assembleDebug`。调试包输出到 `android/app/build/outputs/apk/debug/app-debug.apk`。
 
-收藏夹、编排、设置全部存在浏览器 `localStorage` 里，不上传任何服务器。清理浏览器数据会导致丢失，建议定期用「数据备份」导出。
+调试版使用 `com.shimatu.wotaui1.debug`，可与 FX 正式版独立安装，数据互相隔离。正式构建沿用 FX v16 的应用 ID `com.shimatu.wotaui1`。本版版本号为 `0.11.0-fx.19`，版本代码为 `35`。覆盖安装还需使用相同签名。仓库不包含签名密钥。
 
-- **技名与译名**：来自 [中文WOTA艺wiki](https://wotagei.huijiwiki.com/) 的「分类:技」
-- **作成者 / 参考视频 / 要点**：从 wiki 词条原文（`action=raw`）解析而来
-- **系列**：wiki 标注的系列 + 按命名归族整理，非官方分类
-- **技类型 / 难度**：wiki 没有这两个维度；**当前未分类**，等可靠分类信源后重新进行
+## 源码与致谢
 
-## 部署
+| 路径 | 内容 |
+| --- | --- |
+| [src/components](src/components) 和 [src/composables](src/composables) | Vue 面板、共享播放状态与练习工具 |
+| [src/fx](src/fx) | 导航、底鼓、音频律动、节拍分析与舞台时间轴 |
+| [src/data/wiki/entries.js](src/data/wiki/entries.js) | 离线补录的技名、别名、解析出处和视频时间 |
+| [public/wb-live](public/wb-live) | 开场光棒模型、绘制逻辑、报幕与音效 |
+| [public/wb-type](public/wb-type) | 字标与字体，附带得意黑、Tomorrow 和 Noto Sans CJK JP 的 OFL 许可文本 |
+| [WotaPlayback.java](android/app/src/main/java/com/shimatu/wotabox/WotaPlayback.java) 和 [PlaybackCaptureService.java](android/app/src/main/java/com/shimatu/wotabox/PlaybackCaptureService.java) | Android 内音授权、前台服务和音频采样 |
+| [WotaSnap.java](android/app/src/main/java/com/shimatu/wotabox/WotaSnap.java) | Android 轨道吸附时的触觉反馈 |
+| [tests/fx](tests/fx) | 编排、节拍与浏览器交互测试 |
 
-已部署在 Cloudflare Pages：<https://wotabox.pages.dev>
-
-```bash
-npm run deploy   # 构建并发布到 Cloudflare Pages
-```
-
-首次使用需要 `npx wrangler login` 授权一次。
-
-## 待开发
-
-- 全国光棒地图
-- 「你知道吗」小知识
-
-## 更新记录
-
-各版本改了什么、给朋友发版时该怎么说，见 [CHANGELOG.md](CHANGELOG.md)。
-
-## 项目状态
-
-开发中，接口与数据结构仍在变动。
+感谢 Shimatu373 开发原版 WotaBox。技名、译名、作成者、参考视频和要点等资料沿用上游整理的[中文 WOTA 艺 wiki](https://wotagei.huijiwiki.com/)数据。系列包含基于名称的归类，具体信息请以原词条为准。

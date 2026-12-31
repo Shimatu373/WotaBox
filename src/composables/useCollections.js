@@ -1,4 +1,6 @@
 import { reactive, watch } from 'vue'
+import { WAZA } from '../data/waza.js'
+import { favoriteRedirects } from '../data/wiki/catalog.js'
 
 /**
  * 收藏夹（学习进度）数据层
@@ -62,6 +64,20 @@ function sanitize(raw) {
         : [],
     }))
 
+  // Keep the higher learning level if two spellings of a single Wiki page were saved.
+  const redirects = favoriteRedirects(WAZA, collections.flatMap(c => c.items.map(i => i.wazaId)))
+  const levels = STATUS_DEF.map(s => s.key)
+  for (const c of collections) {
+    const merged = new Map()
+    for (const item of c.items) {
+      const id = redirects.get(item.wazaId) || item.wazaId
+      const prev = merged.get(id)
+      if (!prev || levels.indexOf(item.status) > levels.indexOf(prev.status)) {
+        merged.set(id, { ...item, wazaId: id })
+      }
+    }
+    c.items = [...merged.values()]
+  }
   if (!collections.some((c) => c.id === BUILTIN_ID)) {
     collections.unshift({ id: BUILTIN_ID, name: '喜爱技', color: '#ff9ec4', builtin: true, items: [] })
   }

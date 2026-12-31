@@ -1,0 +1,64 @@
+[data-wb=metronome] .readout{display:grid;grid-template-columns:46px minmax(0,1fr) 46px;align-items:center;gap:8px;margin:4px 0 14px}
+.wb-edit{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0;cursor:text}
+[data-wb=metronome] input.bpm-value.wb-value{appearance:none;display:block;font-family:inherit;font-size:clamp(30px,11.8vw,48px);font-variant-numeric:tabular-nums;width:100%;min-width:0;line-height:1.16;background:transparent;text-align:center;padding:1px 0 4px;caret-color:#77bcff;border:0;border-radius:0;border-bottom:1px dashed #47678d;outline:none}
+[data-wb=metronome] input.bpm-value.wb-value:focus{border-bottom:1px solid #6bb5ff;color:#b9daff}
+.wb-unit{font-size:11px;letter-spacing:.5px;color:#90b4dc}
+.wb-fine{width:46px;color:#afd3fa;background:#17243c;border:1px solid #2b4363;border-radius:10px;height:40px;padding:0;cursor:pointer;font:600 13px system-ui;touch-action:manipulation}
+.wb-fine:active{background:#244a76}
+[data-wb=metronome] .wb-invalid{color:#ffca71}
+[data-wb=metronome] .slider{min-width:0}
+.wb-sections{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:12px;color:#92adcf;font-size:12px}
+[data-wb=bpm] .facts dd{white-space:nowrap;font-size:clamp(10px,3.3vw,13px)}
+[data-wb=bpm] .alt-btn,[data-wb=player] .bpm-chip{min-height:32px}
+@media(max-width:365px){
+  [data-wb=metronome] input.bpm-value.wb-value{font-size:9.6vw}
+  [data-wb=bpm] .num{font-size:44px}
+  [data-wb=metronome] .readout{gap:3px}
+}
+.wb-hot,[data-wb=metronome] .wb-hot{color:#ff737d!important}
+button.wb-hot.on{border-color:#e35e72!important;background:#3c2032!important}
+p.wb-risk,[data-wb=metronome] p.wb-risk{font-size:12px;line-height:1.65;text-align:left;letter-spacing:.1px;background:#351d2c;color:#ffb1b8;border:1px solid #713345;border-radius:10px;padding:8px 11px;margin:10px 0}
+
+/* Independent of speed selection and the red high-tempo warning. */
+#app [data-wb=bpm] .wb-meter-risk{
+  margin:10px 0;padding:9px 11px 9px 12px;
+  color:#ffcb77;background:linear-gradient(110deg,#3b291c,#2c211e);
+  border-left:3px solid #ffa443;clip-path:var(--btn);
+  font-size:13px;letter-spacing:.025em;line-height:1.55;text-align:left;
+}
+#app [data-wb=bpm] .wb-risk+.wb-meter-risk{margin-top:-3px}
+
+#app [data-wb=bpm] .wb-meter-risk{display:grid;gap:3px}
+#app [data-wb=bpm] .wb-meter-risk strong{font-size:15px;letter-spacing:.025em;color:#ffb64f}
+#wb-meter-popup{
+  box-sizing:border-box;position:fixed;inset:0;margin:auto;padding:1px;
+  max-height:90vh;max-width:calc(100vw - 32px);width:340px;overflow:auto;
+  border:0;border-radius:0;color:#f1f7ff;clip-path:var(--corner);
+  background:linear-gradient(123deg,#ff9b33 0%,#8d5427 30%,#253650 57%,#36baff 100%);
+  font-family:var(--wb-type);font-synthesis:none;
+}
+#wb-meter-popup::backdrop{background:rgba(1,5,12,.74)}
+#wb-meter-popup section{
+  padding:18px 20px 19px;clip-path:var(--corner);
+  background:radial-gradient(ellipse at 0% 0%,#592d183d,transparent 58%),linear-gradient(115deg,#182035,#0b1425);
+}
+#wb-meter-title{display:flex;align-items:center;gap:8px;color:#ffb65c;font-size:17px;letter-spacing:.07em}
+#wb-meter-title svg{width:20px;height:20px}
+#wb-meter-title::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,#ff942963,#38baff30)}
+#wb-meter-popup .wb-meter-measure{display:flex;align-items:baseline;gap:6px;justify-content:space-between;margin:13px 0 9px;flex-wrap:wrap;font-size:15px}
+#wb-meter-popup strong{font-size:clamp(28px,8.5vw,36px);font-weight:700;color:#ffb552;line-height:1.24}
+#wb-meter-popup .wb-meter-scale{height:6px;transform:skewX(-19deg);background:#304560;overflow:hidden}
+#wb-meter-popup .wb-meter-scale i{display:block;height:100%;background:linear-gradient(90deg,#ff7c1d,#ffc45a)}
+#wb-meter-popup p{margin:13px 0 17px;font-size:14px;line-height:1.6;color:#e8f0fc}
+#wb-meter-popup button{
+  display:block;margin:0;width:100%;height:43px;cursor:pointer;clip-path:var(--slant);
+  color:#071321;background:linear-gradient(110deg,#83e7ff,#28abff);
+  font-family:inherit;font-size:16px;font-weight:600;letter-spacing:.09em;border:0;border-radius:0;
+}
+#wb-meter-popup button:focus-visible{outline:2px solid #fff;outline-offset:-4px}
+#wb-meter-popup button:active{filter:brightness(.86)}
+@media(max-height:350px){
+  #wb-meter-popup section{padding-block:12px}
+  #wb-meter-popup .wb-meter-measure{margin:7px 0}
+  #wb-meter-popup p{margin:9px 0}
+}
