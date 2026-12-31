@@ -18,12 +18,15 @@ import {
 const keyword = ref('')
 const activeSeries = ref('全部')
 const expandedId = ref(null)
+const clipMode = ref('全部')
+const clipModes = ['全部', '含技连', '仅分段']
 // 难度筛选：多选，空数组 = 不过滤。'unknown' 代表「待评定」
 const activeDiffs = ref([])
 
 panels.readSkill = (skill) => {
   activeSeries.value = '全部'
   activeDiffs.value = []
+  clipMode.value = '全部'
   keyword.value = skill.nameJa || skill.nameZh
   expandedId.value = skill.id
 }
@@ -52,7 +55,7 @@ const groupedFiltered = computed(() => {
   }
   list.sort((a, b) => order(a) - order(b))
 
-  const counts = {}
+  const counts = Object.create(null)
   for (const w of list) {
     const s = w.series || '未分类'
     counts[s] = (counts[s] || 0) + 1
@@ -68,34 +71,34 @@ const groupedFiltered = computed(() => {
 })
 
 const filtered = computed(() => {
-  const kw = keyword.value.trim().toLowerCase()
+  const kw = keyword.value.trim().normalize('NFKC').toLowerCase()
   return WAZA.filter((w) => {
+    if (clipMode.value !== '全部' && !w.clips.length) return false
+    if (clipMode.value === '仅分段' && w.wiki) return false
     if (activeSeries.value !== '全部' && (w.series || '未分类') !== activeSeries.value) return false
     if (activeDiffs.value.length && !activeDiffs.value.includes(diffKeyOf(w))) return false
-    if (!kw) return true
-    const haystack = [w.nameJa, w.nameRomaji, w.nameZh, w.series, ...(w.aliases || [])]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase()
-    return haystack.includes(kw)
+    return !kw || w.searchText.includes(kw)
   })
 })
 
 const summary = computed(() => `${WAZA.length} 个技  ${allSeries().length} 个系列`)
 
 // 详情（作成者 / 参考视频 / 要点）按需加载：点开某个技时才拉它那一块
-const details = reactive({})
+const details = reactive(Object.create(null))
 const detailLoading = ref(null)
+// Avoid mounting hundreds of hidden panels and their video links on each keystroke.
+const viewed = reactive(new Set())
 
 function detailOf(w) {
-  return details[w.nameJa] === undefined ? null : details[w.nameJa]
+  return w.detail || details[w.id] || null
 }
 
 async function ensureDetail(w) {
-  if (!w || details[w.nameJa] !== undefined) return
+  if (!w || w.detail || details[w.id] !== undefined) return
   detailLoading.value = w.nameJa
   try {
-    details[w.nameJa] = await loadWazaDetail(w.nameJa)
+    const key = w.wiki?.split('〈')[0] ?? w.nameJa
+    details[w.id] = (await loadWazaDetail(w.nameJa)) || (key !== w.nameJa ? await loadWazaDetail(key) : null)
   } finally {
     if (detailLoading.value === w.nameJa) detailLoading.value = null
   }
@@ -104,7 +107,7 @@ async function ensureDetail(w) {
 watch(expandedId, (id) => {
   if (!id) return
   const w = WAZA.find((x) => x.id === id)
-  if (w) ensureDetail(w)
+  if (w) { viewed.add(id); ensureDetail(w) }
 })
 
 function toggle(id) {
@@ -123,7 +126,7 @@ function seriesMeta(name) {
         v-model="keyword"
         class="search"
         type="search"
-        placeholder="搜技名 / 罗马音 / 中文 / 系列"
+        placeholder="搜技名、读音、系列或技连出处"
         autocomplete="off"
       />
     </div>
@@ -170,7 +173,13 @@ function seriesMeta(name) {
       </button>
     </div>
 
-    <p class="count">共 {{ filtered.length }} 条</p>
+    <div class="result-bar">
+      <span>共 {{ filtered.length }} 条</span>
+      <div class="clip-modes" role="group" aria-label="按出处筛选">
+        <button v-for="mode in clipModes" :key="mode" type="button" class="clip-filter"
+          :aria-pressed="clipMode === mode" @click="clipMode = mode">{{ mode }}</button>
+      </div>
+    </div>
 
     <ul v-if="groupedFiltered.length" class="list">
       <li v-for="w in groupedFiltered" :key="w.id" class="item" :class="{ open: expandedId === w.id, 'has-head': w.showHead }">
@@ -193,14 +202,16 @@ function seriesMeta(name) {
             :style="{ background: statusMeta(bestStatusOf(w.id)).color }"
           />
           <span class="right">
+            <small v-if="w.clips?.length && !w.wiki" class="clip-label">技连</small>
+            <small v-else-if="w.related" class="clip-label">关联</small>
             <span v-if="w.bars" class="bars">{{ w.bars }} 八拍</span>
             <span class="arrow">›</span>
           </span>
         </button>
 
-        <div class="detail">
+        <div class="detail" :inert="expandedId !== w.id">
           <div class="detail-inner">
-            <div class="content">
+            <div v-if="expandedId === w.id || viewed.has(w.id)" class="content">
               <dl class="meta">
                 <div v-if="w.series">
                   <dt>系列</dt>
@@ -251,7 +262,20 @@ function seriesMeta(name) {
                 <span v-for="t in detailOf(w).tags" :key="t" class="tag">{{ t }}</span>
               </div>
 
-              <p v-if="detailLoading === w.nameJa && !detailOf(w)" class="detail-loading">正在读取 wiki 元数据…</p>
+              <p v-if="detailLoading === w.nameJa && !detailOf(w)" class="detail-loading">正在读取资料…</p>
+
+              <section v-if="w.clips?.length" class="block clip-sources">
+                <h3>技连解析</h3>
+                <div v-for="(clip,i) in w.clips" :key="i" class="clip-source">
+                  <a :href="wikiUrl(clip.source)" target="_blank" rel="noopener noreferrer">{{ clip.source }} ↗</a>
+                  <div>
+                    <span v-if="clip.edition">{{ clip.edition }}</span>
+                    <a v-if="clip.url" :href="clip.url" target="_blank" rel="noopener noreferrer">▶ {{ clip.time }}</a>
+                    <b v-else>{{ clip.time }}</b>
+                    <span v-if="clip.credit">署名　{{ clip.credit }}</span>
+                  </div>
+                </div>
+              </section>
 
               <section v-if="detailOf(w)?.videos?.length" class="block">
                 <h3>参考视频</h3>
@@ -301,6 +325,8 @@ function seriesMeta(name) {
               >
                 在中文WOTA艺wiki查看完整词条 ↗
               </a>
+              <a v-else-if="w.related" class="source" :href="wikiUrl(w.related)"
+                target="_blank" rel="noopener noreferrer">相关技出处　{{ w.related }} ↗</a>
             </div>
           </div>
         </div>
@@ -313,6 +339,17 @@ function seriesMeta(name) {
 </template>
 
 <style scoped>
+.result-bar,.clip-source>div{display:flex;align-items:center;gap:7px}
+.result-bar{justify-content:space-between;flex-wrap:wrap;font-size:12px;color:#afb5c2;margin-bottom:5px}
+.clip-modes{display:flex;gap:2px;background:#0d1016;border-radius:12px;padding:2px}
+.clip-filter{padding:0 11px;min-height:34px;font:inherit;color:inherit;background:none;border:0;border-radius:10px;cursor:pointer}
+.clip-filter[aria-pressed=true]{color:#87d8ff;background:#173042;font-weight:650}
+.clip-source a{color:var(--ice)}
+.clip-label{background:#122637;padding:3px 7px;font-size:11px;color:#72ceff;border-radius:6px;white-space:nowrap}
+.clip-source{font-size:13px;overflow-wrap:anywhere;line-height:1.55;padding-block:6px}
+.clip-source>div{flex-wrap:wrap;margin-top:3px;font-size:12px;color:#b8c0d0}
+.clip-source b,.clip-source>div a{color:var(--warm)}
+.clip-source a{text-decoration:none}
 .search-row {
   margin-bottom: 10px;
 }
@@ -387,12 +424,6 @@ function seriesMeta(name) {
   color: #cfe3ff;
 }
 
-.count {
-  margin: 0 0 10px;
-  font-size: 11px;
-  color: #5f728c;
-}
-
 /* 难度筛选 chip：色条 + 文字 */
 .diff-chips {
   margin-bottom: 8px;
@@ -465,6 +496,7 @@ function seriesMeta(name) {
   flex-direction: column;
   gap: 3px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .ja {

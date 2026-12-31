@@ -1,6 +1,6 @@
 import {wbMotion} from './motion.js';
 import {wbDrum} from './kick.js';
-/* WotaBox FX 17. Navigation and live home controls share the mounted player,
+/* WotaBox FX 19. Navigation and live home controls share the mounted player,
    metronome, catalog and editors. Nothing is reloaded when switching tabs. */
 export function startWotaShell(api,links){
  const {watch,metro:m,player:p,editor,scan}=api;
@@ -184,7 +184,7 @@ export function startWotaShell(api,links){
    </div><h2>工具</h2><div class="wb-box">
    <button data-go="backup">${icon('backup')}数据备份${icon('next',18)}</button>
    <button data-go="upcoming">${icon('upcoming')}开发计划${icon('next',18)}</button></div>
-   <div class="wb-ver">WOTABOX FX 17</div>`
+   <div class="wb-ver">WOTABOX FX 19</div>`
  }
  function go(k,historyMode='push'){
    if(!ids[k])return;
@@ -232,7 +232,7 @@ export function startWotaShell(api,links){
    go(k)
  }
  function row(k,extra=''){return `<button data-go="${k}" class="wb-result">${icon(k,20)}${ids[k][0]}${extra||icon('next',16)}</button>`}
- const skillIndex=api.skills.map((s,i)=>({s,i,txt:[s.nameZh,s.nameJa,s.series,s.nameRomaji,...s.aliases||[]].filter(Boolean).join(' ').normalize('NFKC').toLowerCase()}));
+ const skillIndex=api.skills.map((s,i)=>({s,i,txt:s.searchText}));
  function search(){
    const str=$('.wb-query').value.trim().normalize('NFKC').toLowerCase();
    const keys=Object.keys(ids).filter(k=>valid(k)&&ids[k].join(' ').toLowerCase().includes(str));

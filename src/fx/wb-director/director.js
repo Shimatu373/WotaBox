@@ -870,9 +870,10 @@ const openDirector = (() => {
  }
  function listActions(){
    const term=q('.query').value.trim().toLowerCase();
+   const normalized=sourceTab==='self'?term:term.normalize('NFKC');
    for(const tab of q('.poolnav').querySelectorAll('[data-tab]'))tab.classList.toggle('on',sourceTab===tab.dataset.tab);
    const sets=sourceTab==='self'?library:sourceTab==='mine'?pool.filter(e=>e.status):pool;
-   choices=sets.filter(e=>!term||e.search?.includes(term)||e.name.toLowerCase().includes(term));
+   choices=sets.filter(e=>!term||e.search?.includes(normalized)||e.name.toLowerCase().includes(term));
    const shelf=q('.shelf'),frag=document.createDocumentFragment();
    for(let i=0;i<choices.length;i++){
      const item=choices[i],el=document.createElement('button');
@@ -899,7 +900,7 @@ const openDirector = (() => {
    const statuses=new Map(api.pool().map(i=>[i.wazaId,i.status]));
    pool=api.skills.map(s=>({name:s.nameZh||s.nameJa,subtitle:s.nameZh?s.nameJa:s.nameRomaji,
      series:s.series,status:statuses.get(s.id),skillId:s.id,kind:'skill',
-     search:[s.nameZh,s.nameJa,s.nameRomaji,s.series,...(s.aliases||[])].join(' ').toLowerCase()}));
+     search:s.searchText}));
    showPop('events')
  }
  function bindEvents(on){

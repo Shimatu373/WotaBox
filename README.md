@@ -1,4 +1,4 @@
-# WotaBox FX v17
+# WotaBox FX v19
 
 面向 WOTA 艺练习的节拍器、音乐播放器、技图鉴和多人编排工具。这个分支由 [Mitsubanya](https://github.com/Mitsubanya/WotaBox/tree/fx-v16) 在 [Shimatu373 的 WotaBox](https://github.com/Shimatu373/WotaBox) 基础上修改，基于 [上游 0.11.0 的 ff7a943](https://github.com/Shimatu373/WotaBox/tree/ff7a943948f49d1614a191432fbc320e07504851)。[原版说明](https://github.com/Shimatu373/WotaBox/blob/ff7a943948f49d1614a191432fbc320e07504851/README.md) 中的在线站点和安装包对应上游项目。
 
@@ -8,6 +8,14 @@
 - **BPM 测试**支持导入音频、听取手机内音或手动点拍，结果显示两位小数。超过 200 BPM 时提示高速度风险。估计的非常规拍型占比超过 10% 时显示占比。强切分和变速段可能影响判断，可以用手动点拍复核。
 - **编排**支持横竖屏切换。导入完整音频，新增打师，拖动轨道两端设置上下场时间。长按动作或步伐拖入轨道，选中后拖动边缘裁切。双指放大可细调，播放时人形上方显示当前事件和技的剩余拍点。
 - **技库**保留技图鉴、收藏夹和个人技池。编排草稿与主轨音频单独保存在本机，清除应用数据或卸载前请留意。
+
+## 离线技图鉴
+
+在「技库 → 技图鉴」搜索原名、译名、别名或技连出处。「含技连」显示附有时间标注的技，「仅分段」只显示有视频分段记录但未找到独立词条的技。这些技同样可以收藏、标记熟练度和加入编排。点开技名即可查看出处和时间，只有访问外部链接才需要联网。
+
+本版移除了 v18 的联网刷新和验证窗口。图鉴内置 1,048 条记录，其中 626 个独立词条、413 条仅分段记录、5 条关联技及 4 条原有补录。合并同页异名时保留同一收藏夹里较高的学习进度。旧下载记录仅在迁移收藏时用于匹配技名或标题。
+
+数据核对范围包括[技分类](https://wotagei.huijiwiki.com/wiki/分类:技)、[技连](https://wotagei.huijiwiki.com/wiki/分类:技连)和[多人技连](https://wotagei.huijiwiki.com/wiki/分类:多人技连)。13 个解析页可读取分段表。白狐的《解体新書》及らて、はら、かえで的《My Favorite Skills》仅补入能从单技资料交叉确认的分段。部分期数的表格仍为空。仅有时间记录的技不推断难度、作者或八拍数。
 
 ## 用后台音乐测试 BPM
 
@@ -44,6 +52,7 @@ npm run preview
 python -m pip install playwright
 python -m playwright install chromium
 python tests/fx/ui-check.py dist
+python tests/fx/wiki-offline-check.py dist
 python tests/fx/playback-check.py dist
 python tests/fx/snap-check.py dist
 python tests/fx/rotation-check.py dist
@@ -62,7 +71,7 @@ cd android
 
 Windows 下最后一步使用 `.\gradlew.bat testDebugUnitTest assembleDebug`。调试包输出到 `android/app/build/outputs/apk/debug/app-debug.apk`。
 
-调试版使用 `com.shimatu.wotaui1.debug`，可与 FX 正式版独立安装，数据互相隔离。正式构建沿用 FX v16 的应用 ID `com.shimatu.wotaui1`。本版版本号为 `0.11.0-fx.17`，版本代码为 `33`。覆盖安装还需使用相同签名。仓库不包含签名密钥。
+调试版使用 `com.shimatu.wotaui1.debug`，可与 FX 正式版独立安装，数据互相隔离。正式构建沿用 FX v16 的应用 ID `com.shimatu.wotaui1`。本版版本号为 `0.11.0-fx.19`，版本代码为 `35`。覆盖安装还需使用相同签名。仓库不包含签名密钥。
 
 ## 源码与致谢
 
@@ -70,6 +79,7 @@ Windows 下最后一步使用 `.\gradlew.bat testDebugUnitTest assembleDebug`。
 | --- | --- |
 | [src/components](src/components) 和 [src/composables](src/composables) | Vue 面板、共享播放状态与练习工具 |
 | [src/fx](src/fx) | 导航、底鼓、音频律动、节拍分析与舞台时间轴 |
+| [src/data/wiki/entries.js](src/data/wiki/entries.js) | 离线补录的技名、别名、解析出处和视频时间 |
 | [public/wb-live](public/wb-live) | 开场光棒模型、绘制逻辑、报幕与音效 |
 | [public/wb-type](public/wb-type) | 字标与字体，附带得意黑、Tomorrow 和 Noto Sans CJK JP 的 OFL 许可文本 |
 | [WotaPlayback.java](android/app/src/main/java/com/shimatu/wotabox/WotaPlayback.java) 和 [PlaybackCaptureService.java](android/app/src/main/java/com/shimatu/wotabox/PlaybackCaptureService.java) | Android 内音授权、前台服务和音频采样 |

@@ -27,6 +27,7 @@
  * 每个技都有一个唯一的 id，确保收藏夹数据不会因为排序变化而失效。在后端建成前我会公开此文件以供大家临时上传元数据
  */
 
+import { offlineCatalog } from './wiki/catalog.js'
 import { IMPORTED, IMPORTED_SERIES } from './waza-imported.js'
 import { WIKI_ADDED, WIKI_ADDED_TITLES } from './waza-wiki-extra.js'
 import { SERIES_AUTO, SERIES_AUTO_INFO } from './series-auto.js'
@@ -306,7 +307,7 @@ const ALL_ROWS = [
   ...WIKI_ADDED.filter((r) => !ROWS.some((c) => c[0] === r[0]) && !IMPORTED.some((c) => c[0] === r[0])),
 ]
 
-export const WAZA = ALL_ROWS.map(([nameJa, nameZh, series, type, extra = {}]) => {
+const bundled = ALL_ROWS.map(([nameJa, nameZh, series, type, extra = {}]) => {
   // ⚠️ 这里**不再**读整包 wiki 元数据：详情字段（作成者/视频/要点）拆进了
   // src/data/wiki-meta/chunk-*.js，用 loadWazaDetail(nameJa) 按需加载。
   // 主包只保留搜索需要的读音别名（WIKI_LITE，很小）。
@@ -336,6 +337,8 @@ export const WAZA = ALL_ROWS.map(([nameJa, nameZh, series, type, extra = {}]) =>
     difficulty: extra.difficulty ?? DIFFICULTY[nameJa] ?? null,
   }
 })
+
+export const WAZA = offlineCatalog(bundled)
 
 /** 中文WOTA艺wiki 的词条链接（按标题编码生成） */
 export function wikiUrl(title) {

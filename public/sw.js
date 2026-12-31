@@ -9,7 +9,7 @@
  * 升级缓存版本时改 CACHE 名字即可，旧缓存会在 activate 时清掉。
  */
 
-const CACHE = 'wota-fx-v17'
+const CACHE = 'wota-fx-v19'
 const ENTRY = '/'
 
 self.addEventListener('install', (event) => {
