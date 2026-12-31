@@ -1,6 +1,6 @@
 import {wbMotion} from './motion.js';
 import {wbDrum} from './kick.js';
-/* WotaBox FX 16. Navigation and live home controls share the mounted player,
+/* WotaBox FX 17. Navigation and live home controls share the mounted player,
    metronome, catalog and editors. Nothing is reloaded when switching tabs. */
 export function startWotaShell(api,links){
  const {watch,metro:m,player:p,editor,scan}=api;
@@ -10,7 +10,7 @@ export function startWotaShell(api,links){
  const ids={
   home:['首页','home'],metronome:['节拍器','practice','速度 节奏 节拍器 预备拍 重音'],
   player:['音乐播放','practice','音乐播放器 导入音频 变速 AB 循环 切片'],
-  bpm:['BPM 测试','practice','测速 自动测试 手动测试 跟拍 测拍'],
+  bpm:['BPM 测试','practice','测速 自动测试 手动测试 手机内音 后台音乐 听歌 跟拍 测拍'],
   video:['视频对比','practice','视频对比器 镜像 教学'],
   waza:['技图鉴','library','动作 图鉴 资料 招式'],favorites:['收藏夹','library','收藏 已习得'],
   pool:['个人技池','library','掌握 已上手'],director:['编排','arrange','高级编排 舞台 时间轴 草稿 步伐 打师 事件 站位'],
@@ -184,12 +184,13 @@ export function startWotaShell(api,links){
    </div><h2>工具</h2><div class="wb-box">
    <button data-go="backup">${icon('backup')}数据备份${icon('next',18)}</button>
    <button data-go="upcoming">${icon('upcoming')}开发计划${icon('next',18)}</button></div>
-   <div class="wb-ver">WOTABOX FX 16</div>`
+   <div class="wb-ver">WOTABOX FX 17</div>`
  }
  function go(k,historyMode='push'){
    if(!ids[k])return;
    if(k==='director'){visit(k);return}
    const from=area,oldRoute=route;
+   if(route==='bpm'&&k!=='bpm')scan.cancelListening();
    if(route==='video'&&k!=='video')panel('video').querySelectorAll('video').forEach(el=>el.pause());
    route=k;area=ids[k][1];if(area!=='home')remembered[area]=k;
    host.dataset.area=area;
@@ -224,6 +225,7 @@ export function startWotaShell(api,links){
  function visit(k,btn){
    if(k==='director'){
      if(route==='video')panel('video').querySelectorAll('video').forEach(el=>el.pause());
+     if(route==='bpm')scan.cancelListening();
      record(k);
      api.openStage(btn?.isConnected&&!btn.closest('dialog')?btn:$('.wb-foot [data-nav=arrange]'));return
    }
