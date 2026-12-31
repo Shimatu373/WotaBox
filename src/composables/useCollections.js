@@ -1,4 +1,4 @@
-import { reactive, watch } from 'vue'
+import { computed, reactive, watch } from 'vue'
 import { WAZA } from '../data/waza.js'
 import { favoriteRedirects } from '../data/wiki/catalog.js'
 
@@ -192,18 +192,7 @@ export function cycleStatus(collId, wazaId) {
 
 /** 跨所有收藏夹取最高的掌握状态（图鉴列表里的小圆点用） */
 export function bestStatusOf(wazaId) {
-  let best = null
-  let bestRank = -1
-  for (const c of store.collections) {
-    const item = c.items.find((i) => i.wazaId === wazaId)
-    if (!item) continue
-    const rank = STATUS_DEF.findIndex((s) => s.key === item.status)
-    if (rank > bestRank) {
-      bestRank = rank
-      best = item.status
-    }
-  }
-  return best
+  return bestById.value.get(wazaId)?.status ?? null
 }
 
 export function collectionsOfWaza(wazaId) {
@@ -214,7 +203,7 @@ export function collectionsOfWaza(wazaId) {
  * 个人技池：汇总所有收藏夹，只取「已习得 / 已上手」
  * 同一技在多个收藏夹里有不同状态时取最高的那个
  */
-export function poolOf() {
+const bestById = computed(() => {
   const map = new Map()
   for (const c of store.collections) {
     for (const item of c.items) {
@@ -225,8 +214,12 @@ export function poolOf() {
       }
     }
   }
+  return map
+})
+
+export function poolOf() {
   // rank > 0 即排除「未掌握」
-  return [...map.values()].filter((x) => x.rank > 0)
+  return [...bestById.value.values()].filter((x) => x.rank > 0)
 }
 
 export function statsOf(collId) {

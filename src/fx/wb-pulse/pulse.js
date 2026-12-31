@@ -4,7 +4,14 @@ const wbPulse = (() => {
   const box = document.getElementById('wb-pulse');
   const warm = box?.firstElementChild, cool = box?.lastElementChild;
   const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  let enabled = true
+  function setEnabled(value) {
+    enabled=value
+    if (!enabled) idle()
+    else if (live && !document.hidden) show()
+  }
   function show() {
+    if (!enabled) return
     box.classList.add('live');
     schedule();
   }
@@ -48,7 +55,7 @@ const wbPulse = (() => {
     if (warm && cool) paint();
   }
   function schedule() {
-    if (!frame && !document.hidden) frame=requestAnimationFrame(draw);
+    if (enabled && !frame && !document.hidden) frame=requestAnimationFrame(draw);
   }
   function draw(now) {
     frame=0;
@@ -108,6 +115,6 @@ const wbPulse = (() => {
     if (document.hidden) idle();
     else if (live) show();
   });
-  return {follow,stop};
+  return {follow,stop,setEnabled};
 })();
 export {wbPulse};

@@ -64,11 +64,23 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server, sync_
     ready()
     search = loc('[data-wb=waza] .search')
     items = loc('[data-wb=waza] .item')
-    assert items.count()==1048
+    def total(n):
+        assert loc('[data-wb=waza] .result-bar > span').inner_text() == f'共 {n} 条'
+        assert 0 < items.count() <= 96
+    total(1048)
+    page.evaluate('window.scrollTo(0,document.documentElement.scrollHeight)')
+    last=loc('[data-wb=waza] [aria-posinset="1048"]')
+    last.wait_for()
+    last.locator('.row').click()
+    assert last.locator('.content').count()==1
+    last.locator('.row').click()
+    page.evaluate('window.scrollTo(0,0)')
+    last.wait_for(state='detached')
+    total(1048)
     click('.clip-filter:has-text("含技连")')
-    assert items.count()==638
+    total(638)
     click('.clip-filter:has-text("仅分段")')
-    assert items.count()==413
+    total(413)
     search.fill('莉莉丝')
     assert items.count()==4
     snap('group')
@@ -100,6 +112,10 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server, sync_
     click('[data-wb=waza] .item .row')
     loc('.item.open .videos').first.wait_for()
     click('.wb-bar [data-do=search]')
+    loc('.wb-query').fill('a')
+    assert loc('[data-skill]').count()==60
+    loc('.wb-results').evaluate('el=>el.scrollTop=el.scrollHeight')
+    loc('[data-skill]').nth(60).wait_for(state='attached')
     loc('.wb-query').fill('谐谑のリリス')
     click('[data-skill]')
     assert '谐谑のリリス' in loc('.wb-admit .item.open').inner_text()
@@ -111,6 +127,9 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server, sync_
     click('#wbd .action-btn')
     assert '始祖莉莉丝' in loc('#wbd .shelf').inner_text()
     click('#wbd [data-tab=all]')
+    assert loc('#wbd .shelf .choice').count()==60
+    loc('#wbd .shelf').evaluate('el=>el.scrollTop=el.scrollHeight')
+    loc('#wbd .choice[data-index="60"]').wait_for(state='attached')
     loc('#wbd .query').fill('影夜')
     assert loc('#wbd .shelf .choice').count()==52
     loc('#wbd .query').fill('諧謔之莉莉絲')
