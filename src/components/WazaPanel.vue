@@ -1,4 +1,6 @@
 <script setup>
+import { useFxPanels } from '../fx/setup.js'
+const panels = useFxPanels()
 import { computed, reactive, ref, watch } from 'vue'
 import CollapsibleCard from './CollapsibleCard.vue'
 import DifficultyBar from './DifficultyBar.vue'
@@ -18,6 +20,13 @@ const activeSeries = ref('全部')
 const expandedId = ref(null)
 // 难度筛选：多选，空数组 = 不过滤。'unknown' 代表「待评定」
 const activeDiffs = ref([])
+
+panels.readSkill = (skill) => {
+  activeSeries.value = '全部'
+  activeDiffs.value = []
+  keyword.value = skill.nameJa || skill.nameZh
+  expandedId.value = skill.id
+}
 
 const seriesList = computed(() => ['全部', ...allSeries()])
 
@@ -72,7 +81,7 @@ const filtered = computed(() => {
   })
 })
 
-const summary = computed(() => `${WAZA.length} 个技 · ${allSeries().length} 个系列`)
+const summary = computed(() => `${WAZA.length} 个技  ${allSeries().length} 个系列`)
 
 // 详情（作成者 / 参考视频 / 要点）按需加载：点开某个技时才拉它那一块
 const details = reactive({})
@@ -133,7 +142,7 @@ function seriesMeta(name) {
     </div>
 
     <p v-if="activeSeries !== '全部' && seriesMeta(activeSeries)" class="series-note">
-      <strong>{{ activeSeries }}</strong> · 本家 {{ seriesMeta(activeSeries).origin }} —
+      <strong>{{ activeSeries }}</strong>  本家 {{ seriesMeta(activeSeries).origin }} —
       {{ seriesMeta(activeSeries).note }}
     </p>
 
@@ -300,9 +309,6 @@ function seriesMeta(name) {
 
     <p v-else class="empty big">没有匹配的技</p>
 
-    <p class="hint">
-      数据存在 <code>src/data/waza.js</code>，本地、离线、不联网。加技就是往里加一条对象。
-    </p>
   </CollapsibleCard>
 </template>
 

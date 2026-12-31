@@ -1,4 +1,6 @@
 <script setup>
+import { bpm as sharedBpm } from '../composables/sharedState.js'
+import { caution } from '../fx/wb-tempo/control.js'
 import { computed, ref } from 'vue'
 import CollapsibleCard from './CollapsibleCard.vue'
 import DifficultyBar from './DifficultyBar.vue'
@@ -46,8 +48,8 @@ const clips = computed(() => clipsOfSong(currentSong.value))
 
 const summary = computed(() => {
   if (!hasAudio.value) return '未载入'
-  if (isPlaying.value) return `播放中 · ${fmtTime(position.value)}`
-  return `${fmtTime(duration.value)} · ${clips.value.length} 个片段`
+  if (isPlaying.value) return `播放中  ${fmtTime(position.value)}`
+  return `${fmtTime(duration.value)}  ${clips.value.length} 个片段`
 })
 
 const displayPos = computed(() => (scrubbing.value ? scrubPos.value : position.value))
@@ -206,17 +208,17 @@ function delClip(clip) {
           <span class="bpm-val dim">分析中…</span>
         </template>
         <template v-else-if="bpmInfo">
-          <span class="bpm-val">{{ bpmInfo.bpm }}</span>
-          <span class="bpm-sync">已同步节拍器</span>
+          <span class="bpm-val" :class="{ 'wb-hot': bpmInfo.bpm > 200 }">{{ bpmInfo.bpm.toFixed(2) }}</span>
+          <span class="bpm-sync">{{ sharedBpm === bpmInfo.bpm ? '已同步节拍器' : '点选同步' }}</span>
           <button
             v-for="c in bpmInfo.candidates"
             :key="c"
             class="bpm-chip"
-            :class="{ on: Math.abs(c - bpmInfo.bpm) < 0.01 }"
+            :class="{ on: c === bpmInfo.bpm && c === sharedBpm, 'wb-hot': c > 200 }"
             type="button"
             @click="applyBpm(c)"
           >
-            {{ c }}
+            {{ c.toFixed(2) }}
           </button>
         </template>
         <template v-else>
@@ -224,6 +226,7 @@ function delClip(clip) {
         </template>
       </div>
 
+      <p v-if="bpmInfo?.bpm > 200" class="wb-risk" role="status">{{ caution }}</p>
       <div class="bar-wrap">
         <span class="ab-range" :style="abStyle" />
         <span class="mark a" :style="{ left: pct(loopA) + '%' }" />
@@ -383,7 +386,7 @@ function delClip(clip) {
               <button class="wz-add" type="button" @click="addCustomStep">＋ 加自定义</button>
             </div>
             <p class="ed-note">
-              图鉴里没有的技（社团原创、临时缝合）写成文字就行，导出编排时也会原样带上。
+              图鉴里没有的技（社团原创、临时缝合）写成文字就行。
             </p>
           </div>
 
@@ -400,9 +403,6 @@ function delClip(clip) {
       </div>
     </template>
 
-    <p class="hint">
-      音乐与节拍器共用同一个音频时钟，<b>可以同时出声</b>。导入后自动识别 BPM 并写入节拍器，候选值可一键替换。片段会存进「编排」页，带上副歌技顺序，方便交流。
-    </p>
   </CollapsibleCard>
 </template>
 

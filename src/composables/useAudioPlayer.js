@@ -1,6 +1,7 @@
 import { computed, onUnmounted, ref, shallowRef } from 'vue'
 import { getAudioContext, resumeAudio } from './sharedAudio.js'
-import { analyzeAudioBuffer } from './bpmAnalysis.js'
+import { scanBuffer, boundTempo } from '../fx/wb-tempo/control.js'
+import { wbPulse } from '../fx/wb-pulse/pulse.js'
 import { bpm as sharedBpm } from './sharedState.js'
 import { syncPlayerClock } from './playerClock.js'
 
@@ -64,7 +65,9 @@ function createPlayer() {
   const canLoop = computed(() => loopEnabled.value && loopLen.value > 0.2)
 
   // ---------- 载入 ----------
+  let loadVersion = 0
   async function load(file) {
+    const version = ++loadVersion
     loading.value = true
     error.value = ''
     try {
@@ -72,6 +75,8 @@ function createPlayer() {
       const ctx = getAudioContext()
       const decoded = await ctx.decodeAudioData(raw)
 
+      if (version !== loadVersion) return
+      pause()
       buffer.value = decoded
       fileName.value = file.name
       duration.value = decoded.duration
@@ -82,25 +87,28 @@ function createPlayer() {
       rate.value = 1
       bpmInfo.value = null
       bpmAnalyzing.value = true
-      // 让"分析中"先渲染出来，再做同步计算
-      await new Promise((r) => setTimeout(r, 20))
       try {
-        const res = analyzeAudioBuffer(decoded)
+        const res = await scanBuffer(decoded)
+        if (version !== loadVersion) return
         bpmInfo.value = res
-        sharedBpm.value = Math.round(res.bpm)
+        sharedBpm.value = boundTempo(res.bpm)
       } catch {
-        bpmInfo.value = null
-      } finally {
-        bpmAnalyzing.value = false
+        if (version === loadVersion) bpmInfo.value = null
       }
     } catch (e) {
-      error.value = e?.message || '解码失败，换个文件试试'
+      if (version === loadVersion) error.value = e?.message || '解码失败，换个文件试试'
     } finally {
-      loading.value = false
+      if (version === loadVersion) {
+        loading.value = false
+        bpmAnalyzing.value = false
+      }
     }
   }
 
   function reset() {
+    loadVersion++
+    loading.value = false
+    bpmAnalyzing.value = false
     stopSource()
     buffer.value = null
     fileName.value = ''
@@ -126,6 +134,7 @@ function createPlayer() {
 
   function stopSource() {
     if (source) {
+      wbPulse.stop(source)
       try {
         source.onended = null
         source.stop(0)
@@ -174,6 +183,7 @@ function createPlayer() {
     src.start(0, startOffset)
 
     source = src
+    wbPulse.follow(src)
     startedAt = ctx.currentTime
     offsetAtStart = startOffset
     position.value = startOffset
@@ -234,7 +244,8 @@ function createPlayer() {
   /** 把某个 BPM 写进节拍器（候选值修正用） */
   function applyBpm(b) {
     if (b == null) return
-    sharedBpm.value = Math.min(220, Math.max(40, Math.round(Number(b))))
+    sharedBpm.value = boundTempo(b)
+    if (bpmInfo.value) bpmInfo.value.bpm = sharedBpm.value
   }
 
   // ---------- A-B 点 ----------

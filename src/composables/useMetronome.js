@@ -1,3 +1,5 @@
+import { wbDrum } from '../fx/wb-shell/kick.js'
+import { boundTempo } from '../fx/wb-tempo/control.js'
 import { ref, shallowRef, onUnmounted } from 'vue'
 import { bpm as sharedBpm } from './sharedState.js'
 import { getAudioContext } from './sharedAudio.js'
@@ -17,14 +19,6 @@ const LOOKAHEAD_MS = 25 // 调度器心跳（毫秒）
 const SCHEDULE_AHEAD = 0.12 // 提前排程的时间窗（秒）
 const START_OFFSET = 0.08 // 按下开始后，第一拍留给用户的余量（秒）
 
-// 四层音色：组头 > 八拍头 > 普通拍 > 预备拍
-const CLICK = {
-  groupStart: { freq: 1760, gain: 0.5, dur: 0.07 },
-  barStart: { freq: 1318, gain: 0.32, dur: 0.055 },
-  beat: { freq: 880, gain: 0.16, dur: 0.04 },
-  countIn: { freq: 660, gain: 0.26, dur: 0.05 },
-}
-
 export function useMetronome({ bpm: initialBpm = 120, countIn: initialCountIn = 4 } = {}) {
   const bpm = sharedBpm // 与 BPM 测试面板共享，测完能一键送进来
   const countIn = ref(initialCountIn) // 预备拍数量：0 = 关闭
@@ -34,7 +28,7 @@ export function useMetronome({ bpm: initialBpm = 120, countIn: initialCountIn = 
 
   const ctxRef = shallowRef(null)
   const queue = [] // [{ time, beat }] 已排程但还没响的拍子
-  const nodes = [] // 正在发声的振荡器，停止时要立刻掐掉
+  const nodes = [] // 正在发声的音源，停止时要立刻掐掉
   let timerId = null
   let nextNoteTime = 0
   let nextBeat = 0
@@ -43,7 +37,7 @@ export function useMetronome({ bpm: initialBpm = 120, countIn: initialCountIn = 
   function safeBpm() {
     const v = Number(bpm.value)
     if (!Number.isFinite(v) || v <= 0) return 120
-    return Math.min(240, Math.max(30, v))
+    return boundTempo(v)
   }
 
   function safeCountIn() {
@@ -60,35 +54,7 @@ export function useMetronome({ bpm: initialBpm = 120, countIn: initialCountIn = 
 
   /** 在音频时钟的 time 时刻，安排一次"咔" */
   function playClick(ctx, time, kind) {
-    const cfg = CLICK[kind] || CLICK.beat
-    const osc = ctx.createOscillator()
-    const gainNode = ctx.createGain()
-
-    osc.type = 'triangle'
-    osc.frequency.setValueAtTime(cfg.freq, time)
-
-    // 极短的起音 + 指数衰减，听起来像木鱼/鼓点而不是"哔——"
-    gainNode.gain.setValueAtTime(0.0001, time)
-    gainNode.gain.exponentialRampToValueAtTime(cfg.gain, time + 0.002)
-    gainNode.gain.exponentialRampToValueAtTime(0.0001, time + cfg.dur)
-
-    osc.connect(gainNode)
-    gainNode.connect(ctx.destination)
-
-    osc.start(time)
-    osc.stop(time + cfg.dur + 0.02)
-
-    osc.addEventListener('ended', () => {
-      const i = nodes.indexOf(osc)
-      if (i !== -1) nodes.splice(i, 1)
-      try {
-        osc.disconnect()
-        gainNode.disconnect()
-      } catch {
-        /* 忽略 */
-      }
-    })
-    nodes.push(osc)
+    wbDrum.hit(ctx, time, kind, nodes)
   }
 
   /** 判定这一拍属于哪一层 */

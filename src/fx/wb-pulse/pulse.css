@@ -1,0 +1,46 @@
+/* Two prepainted, fixed lights. The audio callback changes only opacity. */
+#wb-pulse{
+ display:none;position:fixed;inset:auto 0 0;height:62vh;height:62dvh;
+ pointer-events:none;user-select:none;z-index:0;overflow:hidden;contain:strict;
+}
+#wb-pulse.live{display:block}
+#wb-pulse i{
+ position:absolute;inset:0 33% 0 0;opacity:0;will-change:opacity;
+ background:
+ radial-gradient(ellipse 42% 18% at 0% 71%,#ffce60a8,transparent 95%),
+ radial-gradient(ellipse 70% 41% at 4% 72%,#ff8400f5 1%,#ff6100ae 28%,#ff460046 65%,transparent 100%),
+ radial-gradient(ellipse 102% 74% at 5% 75%,#fa4b00d1 0%,#ed460084 42%,#ff540030 68%,transparent 100%);
+}
+#wb-pulse i+i{
+ inset:0 0 0 33%;
+ background:
+ radial-gradient(ellipse 42% 18% at 100% 71%,#96faffc4,transparent 95%),
+ radial-gradient(ellipse 70% 41% at 96% 72%,#00c7fff5 1%,#0095ffae 28%,#006aff46 65%,transparent 100%),
+ radial-gradient(ellipse 102% 74% at 95% 75%,#157affd1 0%,#006cff84 42%,#006bff30 68%,transparent 100%);
+}
+#app{position:relative;z-index:1}
+/* Let the ambience through the surfaces and retain a solid rim, text and
+   controls. Cut the rim from one polygon so long lists need no mask texture. */
+#wb-pulse.live ~ #app [data-wb] {background:transparent}
+#wb-pulse.live ~ #app [data-wb]::before {opacity:.785}
+#wb-pulse.live ~ #app [data-wb]::after{
+ content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
+ background:var(--wb-rim);
+ --c:calc(var(--facet) + 1px);
+ --r:calc(100% - 1px);
+ --d:calc(100% - var(--c));
+ clip-path:polygon(0 0,100% 0,100% 100%,0 100%,0 0,
+   var(--c) 1px,1px var(--c),1px var(--r),var(--d) var(--r),
+   var(--r) var(--d),var(--r) 1px,var(--c) 1px,0 0)
+}
+@media(min-width:730px){
+ #wb-pulse{width:min(100%,1080px);margin-inline:auto}
+ #wb-pulse i:first-child{mask-image:linear-gradient(90deg,transparent,#000 24%);-webkit-mask-image:linear-gradient(90deg,transparent,#000 24%)}
+ #wb-pulse i+i{mask-image:linear-gradient(-90deg,transparent,#000 24%);-webkit-mask-image:linear-gradient(-90deg,transparent,#000 24%)}
+}
+#app [data-wb]{--wb-rim:linear-gradient(118deg,#42658a 0,#223751 35%,#263d55 91%,#385474 100%)}
+#app :is([data-wb=metronome],[data-wb=choreo],[data-wb=waza],[data-wb=favorites],[data-wb=upcoming]){
+ --wb-rim:linear-gradient(118deg,#855138 0,#383441 29%,#243248 72%,#41526b)
+}
+#app [data-wb].open{--wb-rim:linear-gradient(116deg,var(--light),#59443b 15%,#344053 34%,#294364 80%,#217dcb)}
+#app [data-wb].open[data-wb=metronome]{--wb-rim:linear-gradient(116deg,#ff9d38 0%,#833e1f 14%,#3d4052 33%,#2b415d 64%,#157bcc 89%,#62d7ff)}

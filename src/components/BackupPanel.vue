@@ -1,4 +1,6 @@
 <script setup>
+import { useFxPanels } from '../fx/setup.js'
+const panels = useFxPanels()
 import { computed, ref } from 'vue'
 import CollapsibleCard from './CollapsibleCard.vue'
 import {
@@ -19,14 +21,16 @@ const summary = computed(() => {
   const o = overview.value
   const parts = []
   if (o.collections) parts.push(`${o.collections} 个收藏夹`)
-  if (o.clips) parts.push(`${o.clips} 条编排`)
-  return parts.length ? parts.join(' · ') : '还没有数据'
+  if (o.clips) parts.push(`${o.clips} 条音乐片段`)
+  return parts.length ? parts.join('  ') : '还没有数据'
 })
 
 function refresh() {
   overview.value = localOverview()
   canUndo.value = hasSnapshot()
 }
+
+panels.refreshBackup = refresh
 
 function doExport() {
   try {
@@ -42,7 +46,7 @@ async function doImport(e) {
   if (e.target) e.target.value = ''
   if (!file) return
 
-  if (!window.confirm('导入会用备份文件覆盖当前所有数据（收藏夹、编排、设置）。\n\n如果导错了，可以用「撤销导入」还原。继续吗？')) {
+  if (!window.confirm('导入会用备份文件覆盖当前所有数据（收藏夹、音乐片段、设置）。\n\n如果导错了，可以用「撤销导入」还原。继续吗？')) {
     return
   }
 
@@ -90,7 +94,7 @@ function reload() {
       </div>
       <div class="ov-item">
         <span class="ov-n">{{ overview.clips }}</span>
-        <span class="ov-l">编排片段</span>
+        <span class="ov-l">音乐片段</span>
       </div>
     </div>
 
@@ -109,9 +113,6 @@ function reload() {
 
     <p v-if="message" class="message">{{ message }}</p>
 
-    <p class="hint">
-      备份包含收藏夹（含掌握状态）、编排片段、节拍器设置等全部本地数据，是一个 JSON 文件，可以直接发给自己。换手机时先在旧机导出，新机导入即可。
-    </p>
   </CollapsibleCard>
 </template>
 

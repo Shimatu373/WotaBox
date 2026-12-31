@@ -9,7 +9,7 @@
  * 升级缓存版本时改 CACHE 名字即可，旧缓存会在 activate 时清掉。
  */
 
-const CACHE = 'wota-v1'
+const CACHE = 'wota-fx-v16'
 const ENTRY = '/'
 
 self.addEventListener('install', (event) => {
@@ -29,7 +29,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key.startsWith('wota-') && key !== CACHE).map((key) => caches.delete(key))))
       .then(() => self.clients.claim())
   )
 })
